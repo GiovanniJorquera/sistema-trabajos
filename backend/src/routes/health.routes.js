@@ -1,0 +1,34 @@
+const express = require("express");
+const pool = require("../config/database");
+
+const router = express.Router();
+
+router.get("/", (req, res) => {
+    res.json({
+        success: true,
+        message: "API funcionando correctamente"
+    });
+});
+
+router.get("/db", async (req, res) => {
+    try {
+        const [rows] = await pool.query(
+            "SELECT 1 AS conexion"
+        );
+
+        res.json({
+            success: true,
+            message: "Conexión con MySQL correcta",
+            database: rows[0]
+        });
+    } catch (error) {
+        console.error("Error de conexión:", error.message);
+
+        res.status(500).json({
+            success: false,
+            message: "No se pudo conectar con la base de datos"
+        });
+    }
+});
+
+module.exports = router;
