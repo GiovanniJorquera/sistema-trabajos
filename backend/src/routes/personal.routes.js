@@ -1,6 +1,10 @@
 
 const express = require("express");
 const pool = require("../config/database");
+const {
+    verificarToken,
+    permitirRoles
+} = require("../middleware/auth.middleware");
 
 const router = express.Router();
 
@@ -9,7 +13,7 @@ const router = express.Router();
 // ======================================
 
 // GET: consultar todas las cuadrillas
-router.get("/cuadrillas", async (req, res) => {
+router.get("/cuadrillas", verificarToken, async (req, res) => {
     try {
         const [rows] = await pool.query(`
             SELECT
@@ -46,7 +50,11 @@ router.get("/cuadrillas", async (req, res) => {
 });
 
 // POST: crear una cuadrilla
-router.post("/cuadrillas", async (req, res) => {
+router.post(
+    "/cuadrillas",
+    verificarToken,
+    permitirRoles("ADMIN"),
+    async (req, res) => {
     try {
         const { nombre } = req.body;
 
@@ -92,14 +100,15 @@ router.post("/cuadrillas", async (req, res) => {
             message: "Error al crear la cuadrilla"
         });
     }
-});
+    }
+);
 
 // ======================================
 // TRABAJADORES
 // ======================================
 
 // GET: consultar todos los trabajadores
-router.get("/trabajadores", async (req, res) => {
+router.get("/trabajadores", verificarToken, async (req, res) => {
     try {
         const [rows] = await pool.query(`
             SELECT
@@ -131,7 +140,11 @@ router.get("/trabajadores", async (req, res) => {
 });
 
 // POST: crear un trabajador
-router.post("/trabajadores", async (req, res) => {
+router.post(
+    "/trabajadores",
+    verificarToken,
+    permitirRoles("ADMIN"),
+    async (req, res) => {
     try {
         const { codigo, nombre, cuadrilla_id } = req.body;
 
@@ -212,6 +225,7 @@ router.post("/trabajadores", async (req, res) => {
             message: "Error al crear el trabajador"
         });
     }
-});
+    }
+);
 
 module.exports = router;

@@ -1,5 +1,6 @@
 const express = require("express");
 const pool = require("../config/database");
+const { verificarToken } = require("../middleware/auth.middleware");
 
 const router = express.Router();
 
@@ -7,6 +8,13 @@ router.get("/", (req, res) => {
     res.json({
         success: true,
         message: "API funcionando correctamente"
+    });
+});
+
+router.get("/privado", verificarToken, (req, res) => {
+    res.json({
+        success: true,
+        usuario: req.usuario
     });
 });
 

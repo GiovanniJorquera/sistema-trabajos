@@ -1,0 +1,300 @@
+
+const XLSX = require("xlsx");
+
+// Normaliza encabezados, acciones y estados para compararlos.
+function normalizarTexto(valor) {
+    if (valor === null || valor === undefined) {
+        return "";
+    }
+
+    return String(valor)
+        .normalize("NFD")
+        .replace(/[\u0300-\u036f]/g, "")
+        .trim()
+        .replace(/\s+/g, " ")
+        .toUpperCase();
+}
+
+// Busca una columna aunque el encabezado tenga diferencias
+// de mayúsculas, espacios o tildes.
+function buscarColumna(encabezados, posiblesNombres) {
+    const normalizados = encabezados.map(normalizarTexto);
+
+    for (const nombre of posiblesNombres) {
+        const indice = normalizados.indexOf(
+            normalizarTexto(nombre)
+        );
+
+        if (indice !== -1) {
+            return encabezados[indice];
+        }
+    }
+
+    return null;
+}
+
+const COLUMNAS = {
+    cuenta: ["CUENTA_CONTRATO", "CUENTA CONTRATO"],
+    aviso: ["AVISO", "NUMERO AVISO", "N° AVISO"],
+    fecha: ["FECHA", "DIA"],
+    hora: ["HORA"],
+    accion: ["ACCION", "ACCIÓN", "RESPUESTA"],
+    cuadrilla: ["CUADRILLA"],
+    plataforma: ["ESTADO_PLATAFORMA", "ESTADO PLATAFORMA"],
+    respuesta: ["ESTADO_RESPUESTA", "ESTADO RESPUESTA"]
+};
+
+const REGLAS = {
+    CORTE: {
+        COMPLETADO: [
+            "DESCONEXION REALIZADA CON CAJA",
+            "DESCONEXION REALIZADA CON SELLO"
+        ],
+        FALLIDO: [
+            "CASA CERRADA",
+            "MEDIDOR OTRA COMPANIA",
+            "NO PERMITE ACCESO",
+            "SIN ACCESO"
+        ]
+    },
+    REPOSICION: {
+        COMPLETADO: [
+            "CONEXION REALIZADA",
+            "CONEXION REALIZADA PAGO EN TERRENO"
+        ],
+        FALLIDO: [
+            "SIN ACCESO",
+            "SIN MEDIDOR"
+        ]
+    }
+};
+
+const ESTADOS_PENDIENTES = [
+    "ASIGNADO",
+    "EN PLANIFICACION",
+    "EN RUTA"
+];
+
+function clasificar(tipo, accion, plataforma) {
+    const accionNorm = normalizarTexto(accion);
+    const estadoNorm = normalizarTexto(plataforma);
+
+    if (!accionNorm) {
+        return "PENDIENTE";
+    }
+
+    const reglas = REGLAS[tipo];
+
+    if (reglas.COMPLETADO.includes(accionNorm)) {
+        return "COMPLETADO";
+    }
+
+    if (reglas.FALLIDO.includes(accionNorm)) {
+        return "FALLIDO";
+    }
+
+    if (ESTADOS_PENDIENTES.includes(estadoNorm)) {
+        return "PENDIENTE";
+    }
+
+    return "POR_REVISAR";
+}
+
+function convertirFecha(valor) {
+    if (valor instanceof Date && !isNaN(valor)) {
+        return valor.toISOString().slice(0, 10);
+    }
+
+    if (typeof valor === "number") {
+        const fecha = XLSX.SSF.parse_date_code(valor);
+
+        if (!fecha) return null;
+
+        return [
+            fecha.y,
+            String(fecha.m).padStart(2, "0"),
+            String(fecha.d).padStart(2, "0")
+        ].join("-");
+    }
+
+    if (typeof valor === "string") {
+        const texto = valor.trim();
+
+        // Formato YYYY-MM-DD
+        const iso = texto.match(/^(\d{4})-(\d{1,2})-(\d{1,2})$/);
+
+        if (iso) {
+            return `${iso[1]}-${iso[2].padStart(2, "0")}-${iso[3].padStart(2, "0")}`;
+        }
+
+        // Formato DD/MM/YYYY o DD-MM-YYYY
+        const local = texto.match(/^(\d{1,2})[/-](\d{1,2})[/-](\d{4})$/);
+
+        if (local) {
+            return `${local[3]}-${local[2].padStart(2, "0")}-${local[1].padStart(2, "0")}`;
+        }
+    }
+
+    return null;
+}
+
+function convertirHora(valor) {
+    if (valor === null || valor === undefined || valor === "") {
+        return null;
+    }
+
+    if (typeof valor === "number") {
+        const segundos = Math.round(valor * 86400);
+        const horas = Math.floor(segundos / 3600) % 24;
+        const minutos = Math.floor((segundos % 3600) / 60);
+        const seg = segundos % 60;
+
+        return [
+            String(horas).padStart(2, "0"),
+            String(minutos).padStart(2, "0"),
+            String(seg).padStart(2, "0")
+        ].join(":");
+    }
+
+    const texto = String(valor).trim();
+    const match = texto.match(/^(\d{1,2}):(\d{2})(?::(\d{2}))?$/);
+
+    if (!match) return null;
+
+    return [
+        match[1].padStart(2, "0"),
+        match[2],
+        match[3] || "00"
+    ].join(":");
+}
+
+function procesarExcel(buffer, tipo) {
+    if (!["CORTE", "REPOSICION"].includes(tipo)) {
+        throw new Error("El tipo debe ser CORTE o REPOSICION");
+    }
+
+    const libro = XLSX.read(buffer, {
+        type: "buffer",
+        cellDates: true
+    });
+
+    const nombreHoja = libro.SheetNames[0];
+
+    if (!nombreHoja) {
+        throw new Error("El Excel no contiene hojas");
+    }
+
+    const hoja = libro.Sheets[nombreHoja];
+
+    const filas = XLSX.utils.sheet_to_json(hoja, {
+        defval: "",
+        raw: true
+    });
+
+    if (filas.length === 0) {
+        throw new Error("La primera hoja no contiene registros");
+    }
+
+    const encabezados = Object.keys(filas[0]);
+
+    const columnas = {};
+
+    for (const [campo, nombres] of Object.entries(COLUMNAS)) {
+        columnas[campo] = buscarColumna(encabezados, nombres);
+    }
+
+    const obligatorias = ["aviso", "accion", "cuadrilla"];
+
+    const faltantes = obligatorias.filter(
+        campo => !columnas[campo]
+    );
+
+    if (faltantes.length > 0) {
+        throw new Error(
+            `Faltan columnas obligatorias: ${faltantes.join(", ")}`
+        );
+    }
+
+    const registros = filas.map((fila, indice) => {
+        const obtener = campo => {
+            const columna = columnas[campo];
+            return columna ? fila[columna] : "";
+        };
+
+        const aviso = String(obtener("aviso")).trim();
+        const accion = String(obtener("accion")).trim();
+        const cuadrilla = String(obtener("cuadrilla")).trim();
+        const plataforma = String(obtener("plataforma")).trim();
+
+        const fechaOriginal = obtener("fecha");
+        const horaOriginal = obtener("hora");
+
+        const fecha = fechaOriginal === ""
+            ? null
+            : convertirFecha(fechaOriginal);
+
+        const hora = horaOriginal === ""
+            ? null
+            : convertirHora(horaOriginal);
+
+        const errores = [];
+
+        if (!aviso) {
+            errores.push("Aviso vacío");
+        }
+
+        if (!cuadrilla) {
+            errores.push("Cuadrilla vacía");
+        }
+
+        if (fechaOriginal !== "" && !fecha) {
+            errores.push("Fecha inválida");
+        }
+
+        if (horaOriginal !== "" && !hora) {
+            errores.push("Hora inválida");
+        }
+
+        const resultado = clasificar(
+            tipo,
+            accion,
+            plataforma
+        );
+
+        return {
+            fila: indice + 2,
+            cuenta_contrato: String(obtener("cuenta")).trim() || null,
+            aviso,
+            fecha,
+            hora,
+            tipo,
+            accion,
+            cuadrilla,
+            estado_plataforma: plataforma || null,
+            estado_respuesta: String(obtener("respuesta")).trim() || null,
+            resultado,
+            errores
+        };
+    });
+
+    const resumen = {
+        total: registros.length,
+        completados: registros.filter(r => r.resultado === "COMPLETADO").length,
+        fallidos: registros.filter(r => r.resultado === "FALLIDO").length,
+        pendientes: registros.filter(r => r.resultado === "PENDIENTE").length,
+        por_revisar: registros.filter(r => r.resultado === "POR_REVISAR").length,
+        con_errores: registros.filter(r => r.errores.length > 0).length
+    };
+
+    return {
+        hoja: nombreHoja,
+        columnas_detectadas: columnas,
+        resumen,
+        registros
+    };
+}
+
+module.exports = {
+    procesarExcel,
+    normalizarTexto
+};
