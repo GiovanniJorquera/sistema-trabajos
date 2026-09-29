@@ -1,0 +1,89 @@
+<header class="topbar">
+	<div class="brand">Sistema de Trabajos</div>
+	<div class="session" *ngIf="usuarioActual">
+		<span>{{ usuarioActual.nombre_usuario || 'Usuario' }}</span>
+		<span class="role">{{ usuarioActual.rol }}</span>
+		<a *ngIf="usuarioActual.rol === 'ADMIN'" routerLink="/importar" class="btn btn-outline-warning btn-sm">Importar Excel</a>
+		<button type="button" class="btn btn-outline-light btn-sm" (click)="cerrarSesion()">
+			Cerrar sesión
+		</button>
+	</div>
+</header>
+
+<main class="workspace">
+	<div class="heading-row">
+		<div>
+			<p class="eyebrow">OPERACIONES</p>
+			<h1>Gestión de trabajos</h1>
+		</div>
+		<span class="result-count" *ngIf="!cargando">{{ trabajos.length }} resultados</span>
+	</div>
+
+	<section class="filters" aria-label="Filtros de trabajos">
+		<div class="field">
+			<label for="fechaDesde">Fecha desde</label>
+			<input id="fechaDesde" type="date" [(ngModel)]="filtros.fecha_desde">
+		</div>
+		<div class="field">
+			<label for="fechaHasta">Fecha hasta</label>
+			<input id="fechaHasta" type="date" [(ngModel)]="filtros.fecha_hasta">
+		</div>
+		<div class="field" *ngIf="usuarioActual?.rol === 'ADMIN'">
+			<label for="cuadrilla">Cuadrilla</label>
+			<input id="cuadrilla" type="text" placeholder="ID de cuadrilla" [(ngModel)]="filtros.cuadrilla_id">
+		</div>
+		<div class="filter-actions">
+			<button type="button" class="btn btn-primary" (click)="cargarTrabajos()">Filtrar</button>
+			<button type="button" class="btn btn-light" (click)="limpiarFiltros()">Limpiar</button>
+		</div>
+	</section>
+
+	<nav class="tabs" aria-label="Vistas de trabajos">
+		<button
+			type="button"
+			*ngFor="let vista of vistas"
+			[class.active]="vistaActual === vista.clave"
+			[class]="'tab tab-' + vista.color"
+			(click)="cambiarVista(vista.clave)">
+			<span class="tab-dot"></span>{{ vista.etiqueta }}
+		</button>
+	</nav>
+
+	<div *ngIf="mensajeError" class="alert alert-danger">{{ mensajeError }}</div>
+
+	<section class="table-panel">
+		<div *ngIf="cargando" class="loading">Cargando trabajos...</div>
+
+		<div *ngIf="!cargando && trabajos.length > 0" class="table-responsive">
+			<table class="table align-middle mb-0">
+				<thead>
+					<tr>
+						<th>ID</th>
+						<th>Fecha / hora</th>
+						<th>Tipo</th>
+						<th>Cuenta / aviso</th>
+						<th>Cuadrilla</th>
+						<th>Resultado</th>
+						<th>Acción</th>
+					</tr>
+				</thead>
+				<tbody>
+					<tr *ngFor="let trabajo of trabajos">
+						<td class="id-cell">#{{ trabajo.id }}</td>
+						<td>{{ trabajo.fecha | date:'dd/MM/yyyy' }}<small>{{ trabajo.hora }}</small></td>
+						<td><span class="type-label">{{ trabajo.tipo }}</span></td>
+						<td>{{ trabajo.cuenta_contrato || 'Sin cuenta' }}<small>{{ trabajo.aviso || 'Sin aviso' }}</small></td>
+						<td>{{ trabajo.cuadrilla_nombre || 'Sin cuadrilla' }}</td>
+						<td><span class="status" [class]="'status-' + (trabajo.resultado || 'sin-dato').toLowerCase()">{{ trabajo.resultado || 'Sin dato' }}</span></td>
+						<td>{{ trabajo.accion || trabajo.estado_plataforma || 'Sin acción' }}</td>
+					</tr>
+				</tbody>
+			</table>
+		</div>
+
+		<div *ngIf="!cargando && trabajos.length === 0" class="empty-state">
+			<h2>No se encontraron trabajos</h2>
+			<p>Prueba otra vista o ajusta el rango de fechas.</p>
+		</div>
+	</section>
+</main>

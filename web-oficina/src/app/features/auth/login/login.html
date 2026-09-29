@@ -1,0 +1,52 @@
+<div class="container mt-5">
+  <div class="row justify-content-center">
+    <div class="col-md-5">
+      <div class="card shadow">
+        
+        <div class="card-header bg-primary text-white text-center py-3">
+          <h4 class="mb-0">Sistema de Trabajos</h4>
+          <small>Panel Administrativo</small>
+        </div>
+
+        <div class="card-body p-4">
+          <!-- Mensaje de error si la contraseña está mal -->
+          <div *ngIf="mensajeError" class="alert alert-danger">
+            {{ mensajeError }}
+          </div>
+
+          <!-- Formulario -->
+          <form (ngSubmit)="iniciarSesion()">
+            
+            <div class="mb-3">
+              <label class="form-label">Usuario</label>
+              <input 
+                type="text" 
+                class="form-control" 
+                name="nombre_usuario"
+                [(ngModel)]="credenciales.nombre_usuario" 
+                required>
+            </div>
+
+            <div class="mb-4">
+              <label class="form-label">Contraseña</label>
+              <input 
+                type="password" 
+                class="form-control" 
+                name="password"
+                [(ngModel)]="credenciales.password" 
+                required>
+            </div>
+
+            <button 
+              type="submit" 
+              class="btn btn-primary w-100 py-2" 
+              [disabled]="cargando || !credenciales.nombre_usuario || !credenciales.password">
+              {{ cargando ? 'Iniciando sesión...' : 'Ingresar' }}
+            </button>
+
+          </form>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>

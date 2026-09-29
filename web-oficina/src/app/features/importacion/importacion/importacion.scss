@@ -1,0 +1,21 @@
+.topbar { align-items: center; background: #172a3a; color: #fff; display: flex; justify-content: space-between; min-height: 68px; padding: 0 4vw; }
+.brand { font-weight: 700; letter-spacing: .02em; }
+.actions { display: flex; gap: 10px; }
+.workspace { margin: 0 auto; max-width: 900px; padding: 58px 5vw; }
+.import-card { background: #fff; border: 1px solid #dce4e2; padding: clamp(24px, 5vw, 48px); }
+.eyebrow { color: #4f9d9d; font-size: .72rem; font-weight: 800; letter-spacing: .16em; margin: 0 0 8px; }
+h1 { color: #172a3a; font-size: clamp(1.8rem, 4vw, 2.6rem); margin: 0 0 12px; }
+.intro { color: #697780; margin-bottom: 30px; }
+label { color: #43515a; display: block; font-size: .78rem; font-weight: 700; margin-bottom: 8px; }
+.form-grid { display: grid; gap: 18px; grid-template-columns: 1fr 1.5fr; }
+.selected-file { color: #4f5f66; font-size: .9rem; margin: 18px 0 0; }
+.upload-button { margin-top: 28px; min-height: 46px; width: 100%; }
+.summary { background: #f1f4f3; border-left: 4px solid #4f9d9d; margin-top: 32px; padding: 20px; }
+.summary h2 { color: #172a3a; font-size: 1rem; margin: 0 0 16px; }
+.summary-grid { display: flex; flex-wrap: wrap; gap: 12px 24px; }
+.summary-grid span { color: #697780; font-size: .88rem; }
+.summary-grid strong { color: #172a3a; margin-left: 5px; }
+@media (max-width: 640px) {
+	.topbar { align-items: flex-start; flex-direction: column; gap: 14px; padding: 16px 5vw; }
+	.form-grid { grid-template-columns: 1fr; }
+}

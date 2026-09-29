@@ -1,0 +1,50 @@
+<nav class="topbar">
+	<div class="brand">Sistema de Trabajos</div>
+	<div class="actions">
+		<button type="button" class="btn btn-outline-light btn-sm" (click)="volverATrabajos()">Volver a trabajos</button>
+		<button type="button" class="btn btn-outline-warning btn-sm" (click)="cerrarSesion()">Cerrar sesión</button>
+	</div>
+</nav>
+
+<main class="workspace">
+	<section class="import-card">
+		<p class="eyebrow">ADMINISTRACIÓN</p>
+		<h1>Importar trabajos desde Excel</h1>
+		<p class="intro">Carga órdenes en formato .xlsx o .xls y guárdalas en el sistema.</p>
+
+		<div *ngIf="mensajeError" class="alert alert-danger">{{ mensajeError }}</div>
+		<div *ngIf="mensajeExito" class="alert alert-success">{{ mensajeExito }}</div>
+
+		<div class="form-grid">
+			<div>
+				<label for="tipo">Tipo de trabajo</label>
+				<select id="tipo" class="form-select" [(ngModel)]="tipoSeleccionado" [disabled]="cargando">
+					<option value="CORTE">Corte</option>
+					<option value="REPOSICION">Reposición</option>
+				</select>
+			</div>
+			<div>
+				<label for="archivo">Archivo Excel</label>
+				<input id="archivo" type="file" class="form-control" accept=".xlsx,.xls" (change)="onArchivoSeleccionado($event)" [disabled]="cargando">
+			</div>
+		</div>
+
+		<p *ngIf="archivoSeleccionado" class="selected-file">Archivo seleccionado: <strong>{{ archivoSeleccionado.name }}</strong></p>
+
+		<button type="button" class="btn btn-primary upload-button" [disabled]="!archivoSeleccionado || cargando" (click)="subirArchivo()">
+			<span *ngIf="cargando" class="spinner-border spinner-border-sm me-2"></span>
+			{{ cargando ? 'Importando trabajos...' : 'Importar trabajos' }}
+		</button>
+
+		<div *ngIf="resumenImportacion" class="summary">
+			<h2>Resumen del procesamiento</h2>
+			<div class="summary-grid">
+				<span>Total <strong>{{ resumenImportacion.total }}</strong></span>
+				<span>Completados <strong>{{ resumenImportacion.completados }}</strong></span>
+				<span>Fallidos <strong>{{ resumenImportacion.fallidos }}</strong></span>
+				<span>Pendientes <strong>{{ resumenImportacion.pendientes }}</strong></span>
+				<span>Con errores <strong>{{ resumenImportacion.con_errores }}</strong></span>
+			</div>
+		</div>
+	</section>
+</main>

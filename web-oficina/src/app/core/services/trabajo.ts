@@ -1,0 +1,31 @@
+import { Injectable } from '@angular/core';
+import { HttpClient, HttpParams } from '@angular/common/http';
+import { Observable } from 'rxjs';
+import { environment } from '../../../environments/environment';
+
+export interface FiltrosTrabajos {
+  vista?: string;
+  fecha_desde?: string;
+  fecha_hasta?: string;
+  cuadrilla_id?: string;
+}
+
+@Injectable({
+  providedIn: 'root'
+})
+export class TrabajoService {
+  private apiUrl = `${environment.apiUrl}/trabajos`;
+
+  constructor(private http: HttpClient) {}
+
+  obtenerTrabajos(filtros: FiltrosTrabajos): Observable<any> {
+    let params = new HttpParams();
+
+    if (filtros.vista) params = params.set('vista', filtros.vista);
+    if (filtros.fecha_desde) params = params.set('fecha_desde', filtros.fecha_desde);
+    if (filtros.fecha_hasta) params = params.set('fecha_hasta', filtros.fecha_hasta);
+    if (filtros.cuadrilla_id) params = params.set('cuadrilla', filtros.cuadrilla_id);
+
+    return this.http.get(this.apiUrl, { params });
+  }
+}

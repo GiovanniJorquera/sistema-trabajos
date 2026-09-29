@@ -1,18 +1,24 @@
 const pool = require("../config/database");
 const { registrarAuditoria } = require("../utils/auditoria");
 
-/**
- * Obtener trabajos aplicando filtro por cuadrilla para terreno y vista global para administración
- */
-const obtenerTrabajadoresTrabajos = async (req, res) => {
+const obtenerTrabajos = async (req, res) => {
   try {
-    const { rol, cuadrilla_id } = req.usuario;
-    const { tipo, resultado, fecha_desde, fecha_hasta } = req.query;
+    const { rol, trabajador_id } = req.usuario;
+    const { vista, fecha_desde, fecha_hasta, cuadrilla } = req.query;
 
     let sql = `
-      SELECT 
-        t.id, t.cuenta_contrato, t.aviso, t.fecha, t.hora, 
-        t.tipo, t.accion, t.resultado, t.estado_plataforma,
+      SELECT
+        t.id,
+        t.cuenta_contrato,
+        t.aviso,
+        t.fecha,
+        t.hora,
+        t.tipo,
+        t.accion,
+        t.estado_plataforma,
+        t.resultado,
+        t.trabajador_id,
+        c.id AS cuadrilla_id,
         c.nombre AS cuadrilla_nombre
       FROM trabajos t
       LEFT JOIN cuadrillas c ON t.cuadrilla_id = c.id
@@ -20,39 +26,158 @@ const obtenerTrabajadoresTrabajos = async (req, res) => {
     `;
     const params = [];
 
-    // REGLA DE FILTRO INDIVIDUAL / POR CUADRILLA
     if (rol === "TRABAJADOR") {
-      if (!cuadrilla_id) {
-        return res.status(400).json({
+      if (!trabajador_id) {
+        return res.status(403).json({
           success: false,
-          message: "El usuario trabajador no tiene una cuadrilla asignada"
+          message: "La cuenta no tiene un trabajador asociado"
         });
       }
-      sql += ` AND t.cuadrilla_id = ?`;
-      params.push(cuadrilla_id);
+
+      sql += " AND t.trabajador_id = ?";
+      params.push(trabajador_id);
+    } else if (rol === "OFICINA") {
+      return res.status(403).json({
+        success: false,
+        message: "Permisos de oficina aún no configurados"
+      });
+    } else if (rol === "ADMIN") {
+      if (cuadrilla) {
+        sql += " AND t.cuadrilla_id = ?";
+        params.push(Number(cuadrilla));
+      }
+    } else {
+      return res.status(403).json({
+        success: false,
+        message: "Rol sin permisos de consulta"
+      });
     }
 
-    // Filtros opcionales de búsqueda
+    if (vista) {
+      switch (vista.toUpperCase()) {
+        case "CORTE":
+          sql += " AND t.tipo = 'CORTE' AND t.resultado = 'COMPLETADO'";
+          break;
+        case "REPOSICION":
+          sql += " AND t.tipo = 'REPOSICION' AND t.resultado = 'COMPLETADO'";
+          break;
+        case "FALLIDAS":
+          sql += " AND t.resultado = 'FALLIDO'";
+          break;
+        case "PENDIENTES":
+          sql += " AND t.resultado IN ('PENDIENTE', 'POR_REVISAR')";
+          break;
+        default:
+          return res.status(400).json({
+            success: false,
+            message: "Vista no válida"
+          });
+      }
+    }
+
+    if (fecha_desde) {
+      sql += " AND t.fecha >= ?";
+      params.push(fecha_desde);
+    }
+
+    if (fecha_hasta) {
+      sql += " AND t.fecha <= ?";
+      params.push(fecha_hasta);
+    }
+
+    sql += " ORDER BY t.fecha DESC, t.hora DESC LIMIT 250";
+
+    const [rows] = await pool.query(sql, params);
+
+    return res.json({
+      success: true,
+      total: rows.length,
+      data: rows
+    });
+  } catch (error) {
+    console.error("Error al consultar trabajos:", error);
+
+    res.status(500).json({
+      success: false,
+      message: "Error al consultar los trabajos"
+    });
+  }
+};
+
+const obtenerTrabajadoresTrabajos = async (req, res) => {
+  try {
+    const { rol, trabajador_id } = req.usuario;
+    const { tipo, resultado, fecha_desde, fecha_hasta } = req.query;
+
+    let sql = `
+      SELECT 
+        t.id,
+        t.cuenta_contrato,
+        t.aviso,
+        t.fecha,
+        t.hora,
+        t.tipo,
+        t.accion,
+        t.resultado,
+        t.estado_plataforma,
+        t.trabajador_id,
+        c.nombre AS cuadrilla_nombre
+      FROM trabajos t
+      LEFT JOIN cuadrillas c ON t.cuadrilla_id = c.id
+      WHERE 1=1
+    `;
+    const params = [];
+
+    if (rol === "TRABAJADOR") {
+      if (!trabajador_id) {
+        return res.status(403).json({
+          success: false,
+          message: "La cuenta no tiene un trabajador asociado"
+        });
+      }
+
+      sql += " AND t.trabajador_id = ?";
+      params.push(trabajador_id);
+    } else if (rol === "OFICINA") {
+      return res.status(403).json({
+        success: false,
+        message: "Permisos de oficina aún no configurados"
+      });
+    } else if (rol !== "ADMIN") {
+      return res.status(403).json({
+        success: false,
+        message: "Rol sin permisos de consulta"
+      });
+    }
+
     if (tipo) {
-      sql += ` AND t.tipo = ?`;
+      sql += " AND t.tipo = ?";
       params.push(tipo.toUpperCase());
     }
     if (resultado) {
-      sql += ` AND t.resultado = ?`;
+      sql += " AND t.resultado = ?";
       params.push(resultado.toUpperCase());
     }
-    if (fecha_desde && fecha_hasta) {
-      sql += ` AND t.fecha BETWEEN ? AND ?`;
-      params.push(fecha_desde, fecha_hasta);
+    if (fecha_desde) {
+      sql += " AND t.fecha >= ?";
+      params.push(fecha_desde);
+    }
+    if (fecha_hasta) {
+      sql += " AND t.fecha <= ?";
+      params.push(fecha_hasta);
     }
 
     sql += ` ORDER BY t.fecha DESC, t.hora DESC LIMIT 200`;
 
     const [rows] = await pool.query(sql, params);
 
-    res.json({ success: true, total: rows.length, data: rows });
+    return res.json({ success: true, total: rows.length, data: rows });
   } catch (error) {
-    res.status(500).json({ success: false, message: "Error al consultar trabajos", error: error.message });
+    console.error("Error al consultar trabajos:", error);
+    return res.status(500).json({
+      success: false,
+      message: "Error al consultar trabajos"
+    });
   }
 };
 
@@ -99,4 +224,8 @@ const calcularGanancias = async (req, res) => {
   }
 };
 
-module.exports = { obtenerTrabajadoresTrabajos, calcularGanancias };
+module.exports = {
+  obtenerTrabajos,
+  obtenerTrabajadoresTrabajos,
+  calcularGanancias
+};
