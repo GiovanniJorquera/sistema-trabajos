@@ -22,6 +22,7 @@ app.use("/api/trabajos", trabajoRoutes);
 
 const PORT = process.env.PORT || 3000;
 
-app.listen(PORT, () => {
-    console.log(`Servidor ejecutándose en puerto ${PORT}`);
+// Correcto (escucha conexiones externas y de la red local)
+app.listen(3000, '0.0.0.0', () => {
+    console.log('Servidor corriendo en puerto 3000');
 });
