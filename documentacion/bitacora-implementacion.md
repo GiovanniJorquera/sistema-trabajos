@@ -401,6 +401,7 @@ Backend:
 ```powershell
 cd c:\Proyectos\sistema-trabajos\backend
 npm.cmd start
+npm run dev
 ```
 
 Frontend:
@@ -414,6 +415,7 @@ Compilación frontend:
 
 ```powershell
 npm.cmd run build
+ng serve
 ```
 
 ## 12. Pendientes recomendados
