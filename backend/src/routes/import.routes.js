@@ -94,21 +94,27 @@ router.post(
                 }
 
                 const valorCuadrilla = String(registro.cuadrilla).trim();
-                const columnaCuadrilla = /^\d+$/.test(valorCuadrilla)
-                    ? "id"
-                    : "nombre";
+                const idCuadrilla = /^\d+$/.test(valorCuadrilla)
+                    ? Number(valorCuadrilla)
+                    : null;
                 const [cuadrillas] = await connection.execute(
                     `SELECT id FROM cuadrillas
-                     WHERE ${columnaCuadrilla} = ? AND activa = TRUE
+                                         WHERE nombre = ? OR codigo = ? OR id = ?
+                     ORDER BY (id = ?) DESC
                      LIMIT 1`,
-                    [columnaCuadrilla === "id"
-                        ? Number(valorCuadrilla)
-                        : valorCuadrilla]
+                    [valorCuadrilla, valorCuadrilla, idCuadrilla, idCuadrilla]
                 );
 
-                if (cuadrillas.length === 0) {
-                    registrosError += 1;
-                    continue;
+                let cuadrillaId;
+                if (cuadrillas.length > 0) {
+                    cuadrillaId = cuadrillas[0].id;
+                } else {
+                    const [nuevaCuadrilla] = await connection.execute(
+                        `INSERT INTO cuadrillas (nombre, activa)
+                         VALUES (?, TRUE)`,
+                        [valorCuadrilla]
+                    );
+                    cuadrillaId = nuevaCuadrilla.insertId;
                 }
 
                 const [existentes] = await connection.execute(
@@ -143,7 +149,7 @@ router.post(
                         registro.hora,
                         registro.tipo,
                         registro.accion || null,
-                        cuadrillas[0].id,
+                        cuadrillaId,
                         registro.estado_plataforma,
                         registro.estado_respuesta,
                         registro.resultado,
