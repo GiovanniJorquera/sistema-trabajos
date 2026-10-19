@@ -11,6 +11,9 @@ const obtenerTrabajos = async (req, res) => {
         t.id,
         t.cuenta_contrato,
         t.aviso,
+        t.direccion,
+        t.localidad,
+        t.medidor,
         t.fecha,
         t.hora,
         t.tipo,
@@ -22,6 +25,7 @@ const obtenerTrabajos = async (req, res) => {
         c.nombre AS cuadrilla_nombre
       FROM trabajos t
       LEFT JOIN cuadrillas c ON t.cuadrilla_id = c.id
+      LEFT JOIN trabajadores tr ON t.trabajador_id = tr.id
       WHERE 1=1
     `;
     const params = [];
@@ -43,8 +47,8 @@ const obtenerTrabajos = async (req, res) => {
       });
     } else if (rol === "ADMIN") {
       if (cuadrilla) {
-        sql += " AND t.cuadrilla_id = ?";
-        params.push(Number(cuadrilla));
+        sql += " AND (tr.nombre LIKE ? OR c.id = ? OR c.codigo = ?)";
+        params.push(`%${cuadrilla}%`, cuadrilla, cuadrilla);
       }
     } else {
       return res.status(403).json({
@@ -114,6 +118,9 @@ const obtenerTrabajadoresTrabajos = async (req, res) => {
         t.id,
         t.cuenta_contrato,
         t.aviso,
+        t.direccion,
+        t.localidad,
+        t.medidor,
         t.fecha,
         t.hora,
         t.tipo,

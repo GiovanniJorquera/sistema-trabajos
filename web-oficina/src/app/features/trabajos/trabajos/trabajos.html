@@ -30,7 +30,7 @@
 		</div>
 		<div class="field" *ngIf="usuarioActual?.rol === 'ADMIN'">
 			<label for="cuadrilla">Cuadrilla</label>
-			<input id="cuadrilla" type="text" placeholder="ID de cuadrilla" [(ngModel)]="filtros.cuadrilla_id">
+			<input id="cuadrilla" type="text" placeholder="Nombre, ID o código" [(ngModel)]="filtros.cuadrilla_id">
 		</div>
 		<div class="filter-actions">
 			<button type="button" class="btn btn-primary" (click)="cargarTrabajos()">Filtrar</button>
@@ -61,7 +61,7 @@
 						<th>ID</th>
 						<th>Fecha / hora</th>
 						<th>Tipo</th>
-						<th>Cuenta / aviso</th>
+						<th>Cuenta / dirección</th>
 						<th>Cuadrilla</th>
 						<th>Resultado</th>
 						<th>Acción</th>
@@ -72,7 +72,7 @@
 						<td class="id-cell">#{{ trabajo.id }}</td>
 						<td>{{ trabajo.fecha | date:'dd/MM/yyyy' }}<small>{{ trabajo.hora }}</small></td>
 						<td><span class="type-label">{{ trabajo.tipo }}</span></td>
-						<td>{{ trabajo.cuenta_contrato || 'Sin cuenta' }}<small>{{ trabajo.aviso || 'Sin aviso' }}</small></td>
+						<td>{{ trabajo.cuenta_contrato || 'Sin cuenta' }}<small>{{ trabajo.direccion || 'Sin dirección' }}</small></td>
 						<td>{{ trabajo.cuadrilla_nombre || 'Sin cuadrilla' }}</td>
 						<td><span class="status" [class]="'status-' + (trabajo.resultado || 'sin-dato').toLowerCase()">{{ trabajo.resultado || 'Sin dato' }}</span></td>
 						<td>{{ trabajo.accion || trabajo.estado_plataforma || 'Sin acción' }}</td>
