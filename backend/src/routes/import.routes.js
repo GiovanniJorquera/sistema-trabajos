@@ -94,25 +94,27 @@ router.post(
                 }
 
                 const valorCuadrilla = String(registro.cuadrilla).trim();
-                const idCuadrilla = /^\d+$/.test(valorCuadrilla)
-                    ? Number(valorCuadrilla)
-                    : null;
-                const [cuadrillas] = await connection.execute(
+                const esId = /^\d+$/.test(valorCuadrilla);
+                const columnaCuadrilla = esId ? "id" : "nombre";
+
+                let [cuadrillas] = await connection.execute(
                     `SELECT id FROM cuadrillas
-                                         WHERE nombre = ? OR codigo = ? OR id = ?
-                     ORDER BY (id = ?) DESC
+                     WHERE ${columnaCuadrilla} = ?
                      LIMIT 1`,
-                    [valorCuadrilla, valorCuadrilla, idCuadrilla, idCuadrilla]
+                    [esId ? Number(valorCuadrilla) : valorCuadrilla]
                 );
 
                 let cuadrillaId;
                 if (cuadrillas.length > 0) {
                     cuadrillaId = cuadrillas[0].id;
                 } else {
+                    const nombreACrear = esId
+                        ? `Cuadrilla ${valorCuadrilla}`
+                        : valorCuadrilla;
                     const [nuevaCuadrilla] = await connection.execute(
                         `INSERT INTO cuadrillas (nombre, activa)
                          VALUES (?, TRUE)`,
-                        [valorCuadrilla]
+                        [nombreACrear]
                     );
                     cuadrillaId = nuevaCuadrilla.insertId;
                 }
