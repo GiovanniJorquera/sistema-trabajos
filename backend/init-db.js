@@ -68,6 +68,11 @@ async function initDB() {
             resultado VARCHAR(100) DEFAULT 'FALLIDO',
             importacion_id INT,
             trabajador_id INT,
+            direccion VARCHAR(255),
+            localidad VARCHAR(100),
+            medidor VARCHAR(100),
+            coordenada_x VARCHAR(50),
+            coordenada_y VARCHAR(50),
             created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
             updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
             FOREIGN KEY (importacion_id) REFERENCES importaciones(id) ON DELETE SET NULL

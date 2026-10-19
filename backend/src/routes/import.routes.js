@@ -1,6 +1,10 @@
 
 const express = require("express");
 const multer = require("multer");
+const os = require("os");
+const path = require("path");
+const crypto = require("crypto");
+const fs = require("fs/promises");
 const pool = require("../config/database");
 const { procesarExcel } = require("../services/excel.service");
 const {
@@ -11,7 +15,17 @@ const {
 const router = express.Router();
 
 const upload = multer({
-    storage: multer.memoryStorage(),
+    storage: multer.diskStorage({
+        destination: (_req, _file, callback) => {
+            callback(null, os.tmpdir());
+        },
+        filename: (_req, file, callback) => {
+            callback(
+                null,
+                `import-${Date.now()}-${crypto.randomUUID()}${path.extname(file.originalname)}`
+            );
+        }
+    }),
     limits: {
         fileSize: 100 * 1024 * 1024
     },
@@ -50,6 +64,7 @@ router.post(
     },
     async (req, res) => {
         let connection;
+        let filePath;
 
         try {
             if (!req.file) {
@@ -59,14 +74,13 @@ router.post(
                 });
             }
 
+            filePath = req.file.path;
+
             const tipo = String(req.body.tipo || "LECTURA")
                 .trim()
                 .toUpperCase() || "LECTURA";
 
-            const resultado = procesarExcel(
-                req.file.buffer,
-                tipo
-            );
+            const resultado = procesarExcel(filePath, tipo);
 
             connection = await pool.getConnection();
             await connection.beginTransaction();
@@ -157,8 +171,9 @@ router.post(
                     `INSERT INTO trabajos
                         (cuenta_contrato, aviso, fecha, hora, tipo, accion,
                          cuadrilla_id, trabajador_id, estado_plataforma, estado_respuesta,
+                         direccion, localidad, medidor, coordenada_x, coordenada_y,
                          resultado, importacion_id)
-                     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                      ON DUPLICATE KEY UPDATE
                         cuenta_contrato = VALUES(cuenta_contrato),
                         fecha = VALUES(fecha),
@@ -169,6 +184,11 @@ router.post(
                             : "cuadrilla_id = VALUES(cuadrilla_id),"}
                         estado_plataforma = VALUES(estado_plataforma),
                         estado_respuesta = VALUES(estado_respuesta),
+                        direccion = VALUES(direccion),
+                        localidad = VALUES(localidad),
+                        medidor = VALUES(medidor),
+                        coordenada_x = VALUES(coordenada_x),
+                        coordenada_y = VALUES(coordenada_y),
                         resultado = VALUES(resultado),
                         importacion_id = VALUES(importacion_id)`,
                     [
@@ -182,6 +202,11 @@ router.post(
                         trabajadorId,
                         registro.estado_plataforma,
                         registro.estado_respuesta,
+                        registro.direccion || null,
+                        registro.localidad || null,
+                        registro.medidor || null,
+                        registro.coordenada_x || null,
+                        registro.coordenada_y || null,
                         registro.resultado,
                         importacion.insertId
                     ]
@@ -227,6 +252,16 @@ router.post(
                 message: error.message
             });
         } finally {
+            if (filePath) {
+                try {
+                    await fs.unlink(filePath);
+                } catch (error) {
+                    if (error.code !== "ENOENT") {
+                        console.error("Error al eliminar archivo temporal:", error);
+                    }
+                }
+            }
+
             if (connection) {
                 connection.release();
             }

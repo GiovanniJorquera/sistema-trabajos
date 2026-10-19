@@ -1,6 +1,17 @@
 
 const XLSX = require("xlsx");
 
+function leerLibro(origen) {
+    if (typeof origen === "string") {
+        return XLSX.readFile(origen, { cellDates: true });
+    }
+
+    return XLSX.read(origen, {
+        type: "buffer",
+        cellDates: true
+    });
+}
+
 // Normaliza encabezados, acciones y estados para compararlos.
 function normalizarTexto(valor) {
     if (valor === null || valor === undefined) {
@@ -40,6 +51,9 @@ const COLUMNAS = {
     hora: ["HORA"],
     accion: ["ACCION", "ACCIÓN", "RESPUESTA"],
     cuadrilla: ["CUADRILLA"],
+    direccion: ["DIRECCION", "DIRECCIÓN"],
+    localidad: ["COMUNA", "LOCALIDAD"],
+    medidor: ["MEDIDOR"],
     plataforma: ["ESTADO_PLATAFORMA", "ESTADO PLATAFORMA"],
     respuesta: ["ESTADO_RESPUESTA", "ESTADO RESPUESTA"]
 };
@@ -168,11 +182,8 @@ function convertirHora(valor) {
     ].join(":");
 }
 
-function procesarExcelLecturas(buffer, tipo) {
-    const libro = XLSX.read(buffer, {
-        type: "buffer",
-        cellDates: true
-    });
+function procesarExcelLecturas(origen, tipo) {
+    const libro = leerLibro(origen);
     const nombreHoja = libro.SheetNames[0];
 
     if (!nombreHoja) {
@@ -196,6 +207,18 @@ function procesarExcelLecturas(buffer, tipo) {
         medidor: buscarColumna(encabezados, ["Medidor"]),
         direccion: buscarColumna(encabezados, ["Direccion"]),
         localidad: buscarColumna(encabezados, ["Localidad"]),
+        coordenadaX: buscarColumna(encabezados, [
+            "Coordenada X",
+            "Coordenadas X",
+            "Longitud",
+            "Longitude"
+        ]),
+        coordenadaY: buscarColumna(encabezados, [
+            "Coordenada Y",
+            "Coordenadas Y",
+            "Latitud",
+            "Latitude"
+        ]),
         fecha: buscarColumna(encabezados, ["Fecha Lectura"]),
         hora: buscarColumna(encabezados, ["Hora Lectura"]),
         claveLectura: buscarColumna(encabezados, ["Clave Lect."]),
@@ -233,6 +256,8 @@ function procesarExcelLecturas(buffer, tipo) {
             medidor: obtener(fila, "medidor"),
             direccion: obtener(fila, "direccion"),
             localidad: obtener(fila, "localidad"),
+            coordenada_x: obtener(fila, "coordenadaX") || null,
+            coordenada_y: obtener(fila, "coordenadaY") || null,
             fecha: obtener(fila, "fecha"),
             hora: obtener(fila, "hora"),
             accion: claveLectura,
@@ -252,21 +277,18 @@ function procesarExcelLecturas(buffer, tipo) {
     };
 }
 
-function procesarExcel(buffer, tipo = "LECTURA") {
+function procesarExcel(origen, tipo = "LECTURA") {
     tipo = String(tipo || "LECTURA").trim().toUpperCase();
 
     if (tipo === "LECTURA") {
-        return procesarExcelLecturas(buffer, tipo);
+        return procesarExcelLecturas(origen, tipo);
     }
 
     if (!["CORTE", "REPOSICION"].includes(tipo)) {
         throw new Error("El tipo debe ser CORTE o REPOSICION");
     }
 
-    const libro = XLSX.read(buffer, {
-        type: "buffer",
-        cellDates: true
-    });
+    const libro = leerLibro(origen);
 
     const nombreHoja = libro.SheetNames[0];
 
@@ -360,6 +382,9 @@ function procesarExcel(buffer, tipo = "LECTURA") {
             tipo,
             accion,
             cuadrilla,
+            direccion: String(obtener("direccion") ?? "").trim() || null,
+            localidad: String(obtener("localidad") ?? "").trim() || null,
+            medidor: String(obtener("medidor") ?? "").trim() || null,
             estado_plataforma: plataforma || null,
             estado_respuesta: String(obtener("respuesta")).trim() || null,
             resultado,
