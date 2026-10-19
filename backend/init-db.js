@@ -37,6 +37,7 @@ async function initDB() {
             id INT AUTO_INCREMENT PRIMARY KEY,
             nombre VARCHAR(100) NOT NULL,
             rut VARCHAR(20),
+            activo BOOLEAN DEFAULT TRUE,
             cuadrilla_id INT,
             FOREIGN KEY (cuadrilla_id) REFERENCES cuadrillas(id) ON DELETE SET NULL
         );

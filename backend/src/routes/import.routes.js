@@ -115,7 +115,7 @@ router.post(
                         const codigoLector = registro.cod_lector || registro.nombre_lector;
                         const [trabajadores] = await connection.execute(
                             `SELECT id FROM trabajadores
-                             WHERE codigo = ? OR nombre = ?
+                             WHERE rut = ? OR nombre = ?
                              LIMIT 1`,
                             [codigoLector, registro.nombre_lector]
                         );
@@ -124,8 +124,8 @@ router.post(
                             trabajadorId = trabajadores[0].id;
                         } else {
                             const [nuevoTrabajador] = await connection.execute(
-                                `INSERT INTO trabajadores (codigo, nombre, activo)
-                                 VALUES (?, ?, TRUE)`,
+                                `INSERT INTO trabajadores (rut, nombre)
+                                 VALUES (?, ?)`,
                                 [registro.cod_lector || null, registro.nombre_lector]
                             );
                             trabajadorId = nuevoTrabajador.insertId;

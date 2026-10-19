@@ -30,7 +30,7 @@ async function updateDB() {
         -- 2. Tabla trabajadores
         CREATE TABLE IF NOT EXISTS trabajadores (
             id INT AUTO_INCREMENT PRIMARY KEY,
-            codigo VARCHAR(50),
+            rut VARCHAR(20),
             nombre VARCHAR(100) NOT NULL,
             activo BOOLEAN DEFAULT TRUE,
             cuadrilla_id INT,

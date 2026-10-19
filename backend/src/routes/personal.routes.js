@@ -113,7 +113,7 @@ router.get("/trabajadores", verificarToken, async (req, res) => {
         const [rows] = await pool.query(`
             SELECT
                 t.id,
-                t.codigo,
+                t.rut AS codigo,
                 t.nombre,
                 t.activo,
                 t.cuadrilla_id,
@@ -162,7 +162,7 @@ router.post(
 
         if (codigoLimpio) {
             const [existentes] = await pool.query(
-                "SELECT id FROM trabajadores WHERE codigo = ?",
+                "SELECT id FROM trabajadores WHERE rut = ?",
                 [codigoLimpio]
             );
 
@@ -202,7 +202,7 @@ router.post(
 
         const [result] = await pool.query(
             `INSERT INTO trabajadores
-                (codigo, nombre, cuadrilla_id)
+                (rut, nombre, cuadrilla_id)
              VALUES (?, ?, ?)`,
             [codigoLimpio, nombreLimpio, cuadrillaId]
         );
