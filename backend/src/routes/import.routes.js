@@ -59,9 +59,9 @@ router.post(
                 });
             }
 
-            const tipo = String(req.body.tipo || "")
+            const tipo = String(req.body.tipo || "LECTURA")
                 .trim()
-                .toUpperCase();
+                .toUpperCase() || "LECTURA";
 
             const resultado = procesarExcel(
                 req.file.buffer,
@@ -93,30 +93,55 @@ router.post(
                     continue;
                 }
 
-                const valorCuadrilla = String(registro.cuadrilla).trim();
-                const esId = /^\d+$/.test(valorCuadrilla);
-                const columnaCuadrilla = esId ? "id" : "nombre";
+                let cuadrillaId = null;
+                let trabajadorId = null;
 
-                let [cuadrillas] = await connection.execute(
-                    `SELECT id FROM cuadrillas
-                     WHERE ${columnaCuadrilla} = ?
-                     LIMIT 1`,
-                    [esId ? Number(valorCuadrilla) : valorCuadrilla]
-                );
+                if (tipo === "LECTURA") {
+                    if (registro.nombre_lector) {
+                        const codigoLector = registro.cod_lector || registro.nombre_lector;
+                        const [trabajadores] = await connection.execute(
+                            `SELECT id FROM trabajadores
+                             WHERE codigo = ? OR nombre = ?
+                             LIMIT 1`,
+                            [codigoLector, registro.nombre_lector]
+                        );
 
-                let cuadrillaId;
-                if (cuadrillas.length > 0) {
-                    cuadrillaId = cuadrillas[0].id;
+                        if (trabajadores.length > 0) {
+                            trabajadorId = trabajadores[0].id;
+                        } else {
+                            const [nuevoTrabajador] = await connection.execute(
+                                `INSERT INTO trabajadores (codigo, nombre, activo)
+                                 VALUES (?, ?, TRUE)`,
+                                [registro.cod_lector || null, registro.nombre_lector]
+                            );
+                            trabajadorId = nuevoTrabajador.insertId;
+                        }
+                    }
                 } else {
-                    const nombreACrear = esId
-                        ? `Cuadrilla ${valorCuadrilla}`
-                        : valorCuadrilla;
-                    const [nuevaCuadrilla] = await connection.execute(
-                        `INSERT INTO cuadrillas (nombre, activa)
-                         VALUES (?, TRUE)`,
-                        [nombreACrear]
+                    const valorCuadrilla = String(registro.cuadrilla).trim();
+                    const esId = /^\d+$/.test(valorCuadrilla);
+                    const columnaCuadrilla = esId ? "id" : "nombre";
+
+                    let [cuadrillas] = await connection.execute(
+                        `SELECT id FROM cuadrillas
+                         WHERE ${columnaCuadrilla} = ?
+                         LIMIT 1`,
+                        [esId ? Number(valorCuadrilla) : valorCuadrilla]
                     );
-                    cuadrillaId = nuevaCuadrilla.insertId;
+
+                    if (cuadrillas.length > 0) {
+                        cuadrillaId = cuadrillas[0].id;
+                    } else {
+                        const nombreACrear = esId
+                            ? `Cuadrilla ${valorCuadrilla}`
+                            : valorCuadrilla;
+                        const [nuevaCuadrilla] = await connection.execute(
+                            `INSERT INTO cuadrillas (nombre, activa)
+                             VALUES (?, TRUE)`,
+                            [nombreACrear]
+                        );
+                        cuadrillaId = nuevaCuadrilla.insertId;
+                    }
                 }
 
                 const [existentes] = await connection.execute(
@@ -131,15 +156,17 @@ router.post(
                 await connection.execute(
                     `INSERT INTO trabajos
                         (cuenta_contrato, aviso, fecha, hora, tipo, accion,
-                         cuadrilla_id, estado_plataforma, estado_respuesta,
+                         cuadrilla_id, trabajador_id, estado_plataforma, estado_respuesta,
                          resultado, importacion_id)
-                     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                      ON DUPLICATE KEY UPDATE
                         cuenta_contrato = VALUES(cuenta_contrato),
                         fecha = VALUES(fecha),
                         hora = VALUES(hora),
                         accion = VALUES(accion),
-                        cuadrilla_id = VALUES(cuadrilla_id),
+                        ${tipo === "LECTURA"
+                            ? "trabajador_id = VALUES(trabajador_id),"
+                            : "cuadrilla_id = VALUES(cuadrilla_id),"}
                         estado_plataforma = VALUES(estado_plataforma),
                         estado_respuesta = VALUES(estado_respuesta),
                         resultado = VALUES(resultado),
@@ -152,6 +179,7 @@ router.post(
                         registro.tipo,
                         registro.accion || null,
                         cuadrillaId,
+                        trabajadorId,
                         registro.estado_plataforma,
                         registro.estado_respuesta,
                         registro.resultado,

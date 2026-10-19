@@ -11,7 +11,7 @@ export class ImportacionService {
 
   constructor(private http: HttpClient) { }
 
-  subirExcel(archivo: File, tipo: 'CORTE' | 'REPOSICION'): Observable<any> {
+  subirExcel(archivo: File, tipo: 'CORTE' | 'REPOSICION' | 'LECTURA'): Observable<any> {
     const formData = new FormData();
     formData.append('archivo', archivo);
     formData.append('tipo', tipo);

@@ -168,7 +168,97 @@ function convertirHora(valor) {
     ].join(":");
 }
 
-function procesarExcel(buffer, tipo) {
+function procesarExcelLecturas(buffer, tipo) {
+    const libro = XLSX.read(buffer, {
+        type: "buffer",
+        cellDates: true
+    });
+    const nombreHoja = libro.SheetNames[0];
+
+    if (!nombreHoja) {
+        throw new Error("El Excel no contiene hojas");
+    }
+
+    const filas = XLSX.utils.sheet_to_json(libro.Sheets[nombreHoja], {
+        defval: "",
+        raw: false
+    });
+
+    if (filas.length === 0) {
+        throw new Error("La primera hoja no contiene registros");
+    }
+
+    const encabezados = Object.keys(filas[0]);
+    const columnas = {
+        codLector: buscarColumna(encabezados, ["Cod Lector"]),
+        nombreLector: buscarColumna(encabezados, ["Nombre Lector"]),
+        servicio: buscarColumna(encabezados, ["Id Servicio", "Cuenta Contrato"]),
+        medidor: buscarColumna(encabezados, ["Medidor"]),
+        direccion: buscarColumna(encabezados, ["Direccion"]),
+        localidad: buscarColumna(encabezados, ["Localidad"]),
+        fecha: buscarColumna(encabezados, ["Fecha Lectura"]),
+        hora: buscarColumna(encabezados, ["Hora Lectura"]),
+        claveLectura: buscarColumna(encabezados, ["Clave Lect."]),
+        claveObs: buscarColumna(encabezados, ["Clave Obs."])
+    };
+    const obtener = (fila, campo) => {
+        const columna = columnas[campo];
+        return columna ? String(fila[columna] ?? "").trim() : "";
+    };
+    const resumen = {
+        total_filas: filas.length,
+        procesados: 0,
+        errores: 0
+    };
+
+    const registros = filas.map((fila, indice) => {
+        const errores = [];
+        const idServicio = obtener(fila, "servicio");
+
+        if (!idServicio) {
+            errores.push(`Fila ${indice + 2}: Falta 'Id Servicio'`);
+            resumen.errores += 1;
+        } else {
+            resumen.procesados += 1;
+        }
+
+        const claveLectura = obtener(fila, "claveLectura");
+
+        return {
+            fila: indice + 2,
+            cod_lector: obtener(fila, "codLector"),
+            nombre_lector: obtener(fila, "nombreLector"),
+            cuenta_contrato: idServicio,
+            aviso: idServicio,
+            medidor: obtener(fila, "medidor"),
+            direccion: obtener(fila, "direccion"),
+            localidad: obtener(fila, "localidad"),
+            fecha: obtener(fila, "fecha"),
+            hora: obtener(fila, "hora"),
+            accion: claveLectura,
+            observacion: obtener(fila, "claveObs"),
+            tipo,
+            estado_plataforma: "Atendido",
+            estado_respuesta: "Completado",
+            resultado: claveLectura ? "EXITOSO" : "PENDIENTE",
+            errores
+        };
+    });
+
+    return {
+        hoja: nombreHoja,
+        resumen,
+        registros
+    };
+}
+
+function procesarExcel(buffer, tipo = "LECTURA") {
+    tipo = String(tipo || "LECTURA").trim().toUpperCase();
+
+    if (tipo === "LECTURA") {
+        return procesarExcelLecturas(buffer, tipo);
+    }
+
     if (!["CORTE", "REPOSICION"].includes(tipo)) {
         throw new Error("El tipo debe ser CORTE o REPOSICION");
     }

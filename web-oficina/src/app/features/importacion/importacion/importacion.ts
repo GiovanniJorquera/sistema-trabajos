@@ -19,7 +19,7 @@ export class ImportacionComponent {
   mensajeExito: string = '';
   mensajeError: string = '';
   resumenImportacion: any = null;
-  tipoSeleccionado: 'CORTE' | 'REPOSICION' = 'CORTE';
+  tipoSeleccionado: 'CORTE' | 'REPOSICION' | 'LECTURA' = 'CORTE';
 
   constructor(
     private importacionService: ImportacionService,

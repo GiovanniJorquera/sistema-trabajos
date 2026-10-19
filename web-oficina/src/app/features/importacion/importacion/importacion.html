@@ -21,6 +21,7 @@
 				<select id="tipo" class="form-select" [(ngModel)]="tipoSeleccionado" [disabled]="cargando">
 					<option value="CORTE">Corte</option>
 					<option value="REPOSICION">Reposición</option>
+					<option value="LECTURA">Lectura</option>
 				</select>
 			</div>
 			<div>
@@ -38,6 +39,12 @@
 
 		<div *ngIf="resumenImportacion" class="summary">
 			<h2>Resumen del procesamiento</h2>
+			<div class="summary-grid" *ngIf="tipoSeleccionado === 'LECTURA'; else resumenTrabajos">
+				<span>Total filas <strong>{{ resumenImportacion.total_filas }}</strong></span>
+				<span>Procesados <strong>{{ resumenImportacion.procesados }}</strong></span>
+				<span>Errores <strong>{{ resumenImportacion.errores }}</strong></span>
+			</div>
+			<ng-template #resumenTrabajos>
 			<div class="summary-grid">
 				<span>Total <strong>{{ resumenImportacion.total }}</strong></span>
 				<span>Completados <strong>{{ resumenImportacion.completados }}</strong></span>
@@ -45,6 +52,7 @@
 				<span>Pendientes <strong>{{ resumenImportacion.pendientes }}</strong></span>
 				<span>Con errores <strong>{{ resumenImportacion.con_errores }}</strong></span>
 			</div>
+			</ng-template>
 		</div>
 	</section>
 </main>
