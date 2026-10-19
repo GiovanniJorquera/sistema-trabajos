@@ -13,7 +13,7 @@ import java.util.concurrent.TimeUnit
 object RetrofitClient {
 
     // 10.0.2.2 es la IP para acceder a localhost del computador desde el emulador Android
-    private const val BASE_URL = "http://192.168.1.5:3000/"
+    private const val BASE_URL = "https://api-sistema-trabajos.onrender.com/"
 
     fun create(tokenManager: TokenManager, onUnauthorized: () -> Unit): ApiService {
         

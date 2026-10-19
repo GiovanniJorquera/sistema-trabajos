@@ -148,26 +148,18 @@ Las funciones existentes de trabajos y ganancias se conservaron.
 
 Archivo: `backend/src/services/excel.service.js`
 
-El procesador:
+El procesador admite tres tipos de planilla:
 
-- Lee archivos Excel en memoria.
-- Detecta encabezados tolerando mayúsculas, espacios y tildes.
-- Normaliza acciones y estados.
-- Clasifica cada registro como:
-  - `COMPLETADO`
-  - `FALLIDO`
-  - `PENDIENTE`
-  - `POR_REVISAR`
-- Valida columnas obligatorias.
-- Convierte fechas y horas.
-- Devuelve un resumen de resultados.
+- `LECTURA`: reconoce `Cod Lector`, `Nombre Lector`, `Id Servicio` o `Cuenta Contrato`, `Medidor`, `Direccion`, `Localidad`, `Fecha Lectura`, `Hora Lectura`, `Clave Lect.` y `Clave Obs.`. Para coordenadas acepta `Coordenada X/Y`, `Coordenadas X/Y`, `Longitud/Latitud` o `Longitude/Latitude`.
+- `CORTE` y `REPOSICION`: detecta encabezados con diferencias de mayúsculas, espacios y tildes. Además de los campos del trabajo, mapea `DIRECCION`/`DIRECCIÓN`, `COMUNA`/`LOCALIDAD` y `MEDIDOR`.
 
-Columnas mínimas requeridas:
+El servicio lee tanto una ruta de archivo como un `Buffer`, lo que conserva compatibilidad con llamadas existentes. Normaliza acciones y estados, convierte fechas y horas, valida los campos requeridos y devuelve un resumen. La clasificación para `CORTE` y `REPOSICION` produce `COMPLETADO`, `FALLIDO`, `PENDIENTE` o `POR_REVISAR`.
+
+Campos obligatorios por tipo:
 
 ```text
-AVISO
-ACCION
-CUADRILLA
+LECTURA: Id Servicio o Cuenta Contrato
+CORTE/REPOSICION: AVISO, ACCION, CUADRILLA
 ```
 
 ### Persistencia
@@ -175,7 +167,11 @@ CUADRILLA
 La ruta de importación ahora:
 
 - Crea un registro en `importaciones`.
-- Resuelve la cuadrilla por ID o por nombre.
+- Usa Multer con `diskStorage` en `os.tmpdir()` y permite archivos de hasta 100 MB.
+- Lee el Excel desde la ruta temporal y lo elimina en `finally`, tanto en éxito como en error.
+- Para `LECTURA`, busca o crea el trabajador usando la columna SQL `rut` y el nombre.
+- Para `CORTE` y `REPOSICION`, resuelve la cuadrilla por ID o por nombre y crea una cuadrilla si no existe.
+- Guarda y actualiza `direccion`, `localidad`, `medidor`, `coordenada_x` y `coordenada_y` en `trabajos`.
 - Inserta trabajos nuevos.
 - Actualiza trabajos existentes usando `tipo + aviso`.
 - Cuenta registros válidos y con error.
@@ -184,6 +180,8 @@ La ruta de importación ahora:
 - Ejecuta `rollback` si ocurre un error.
 
 La tabla `trabajos` tiene restricciones únicas para evitar duplicados por tipo y aviso.
+
+La lectura desde disco evita mantener además el buffer de Multer, pero `xlsx` y `sheet_to_json` siguen materializando el libro y sus filas en memoria; no equivale a procesamiento por streaming.
 
 ## 6. Frontend Angular
 
@@ -328,6 +326,7 @@ Tipos permitidos:
 
 - `CORTE`
 - `REPOSICION`
+- `LECTURA`
 
 ### Componente
 
@@ -423,5 +422,32 @@ ng serve
 - Registrar historial detallado en `historial_cambios` cuando una reimportación modifique campos existentes.
 - Mostrar en la interfaz el detalle de filas omitidas y sus errores.
 - Crear pruebas automatizadas para login, guard, filtros e importación.
-- Confirmar si la importación debe permitir únicamente cuadrillas existentes o crearlas automáticamente.
 - Cambiar el nombre `/preview` a `/importar` en una futura migración si se desea que la URL refleje la persistencia real.
+
+## 13. Cambios recientes de importación (19-oct-2026)
+
+### Carga y procesamiento
+
+En `backend/src/routes/import.routes.js`, Multer usa `diskStorage` en `os.tmpdir()` con límite de 100 MB. El archivo se procesa desde su ruta y se elimina en `finally`, incluso ante errores. `backend/src/services/excel.service.js` acepta rutas y `Buffer`; el uso de disco evita mantener el buffer de Multer, pero `xlsx` y `sheet_to_json` todavía cargan el libro y sus filas en memoria.
+
+En `backend/src/server.js`, CORS permite cualquier origen (`*`), los métodos `GET`, `POST`, `PUT`, `DELETE` y `OPTIONS`, y los encabezados `Content-Type` y `Authorization`. Los límites JSON y URL-encoded están en 100 MB; para los archivos multipart el límite efectivo lo establece Multer.
+
+### Campos y trabajadores
+
+Las importaciones guardan en `trabajos` `direccion`, `localidad`, `medidor`, `coordenada_x` y `coordenada_y`. `LECTURA` mapea dirección, localidad, medidor y coordenadas; `CORTE`/`REPOSICION` aceptan dirección, comuna/localidad y medidor. Se actualizan esos campos en reimportaciones.
+
+La API mantiene `codigo` como contrato externo para trabajadores, pero las consultas SQL usan `rut`. Los esquemas base definen `rut` y `activo` en `trabajadores`.
+
+Para bases existentes, ejecutar desde `backend/` con variables de conexión configuradas:
+
+```sh
+npm run migrate:trabajos-ubicacion
+```
+
+El script `backend/migrate-trabajos-ubicacion.js` agrega de forma idempotente las cinco columnas de ubicación. Esta migración no se ha ejecutado contra Aiven.
+
+### Interfaz y verificaciones
+
+La pantalla Angular incluye `LECTURA`, presenta un resumen específico para ese formato y utiliza `finalize` para restablecer el estado de carga tanto ante éxito como ante error.
+
+Se verificaron la sintaxis de los módulos backend, el mapeo con XLSX de prueba y la compilación Angular. El build reportó que el bundle inicial excede el presupuesto configurado. No se ha probado una importación de 30.000/129.000 filas ni contra la base remota.
