@@ -12,8 +12,8 @@
 		<h1>Importar trabajos desde Excel</h1>
 		<p class="intro">Carga órdenes en formato .xlsx o .xls y guárdalas en el sistema.</p>
 
-		<div *ngIf="mensajeError" class="alert alert-danger">{{ mensajeError }}</div>
-		<div *ngIf="mensajeExito" class="alert alert-success">{{ mensajeExito }}</div>
+		<div *ngIf="mensajeError" class="alert alert-danger" role="alert">{{ mensajeError }}</div>
+		<div *ngIf="mensajeExito" class="alert alert-success" role="status">{{ mensajeExito }}</div>
 
 		<div class="form-grid">
 			<div>
@@ -39,7 +39,7 @@
 
 		<div *ngIf="resumenImportacion" class="summary">
 			<h2>Resumen del procesamiento</h2>
-			<div class="summary-grid" *ngIf="tipoSeleccionado === 'LECTURA'; else resumenTrabajos">
+			<div class="summary-grid" *ngIf="tipoImportado === 'LECTURA'; else resumenTrabajos">
 				<span>Total filas <strong>{{ resumenImportacion.total_filas }}</strong></span>
 				<span>Procesados <strong>{{ resumenImportacion.procesados }}</strong></span>
 				<span>Errores <strong>{{ resumenImportacion.errores }}</strong></span>

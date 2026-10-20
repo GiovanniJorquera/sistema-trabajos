@@ -200,12 +200,14 @@ function procesarExcelLecturas(origen, tipo) {
     }
 
     const encabezados = Object.keys(filas[0]);
+    const columnasDireccion = encabezados.filter(
+        encabezado => normalizarTexto(encabezado) === "DIRECCION"
+    );
     const columnas = {
         codLector: buscarColumna(encabezados, ["Cod Lector"]),
         nombreLector: buscarColumna(encabezados, ["Nombre Lector"]),
         servicio: buscarColumna(encabezados, ["Id Servicio", "Cuenta Contrato"]),
         medidor: buscarColumna(encabezados, ["Medidor"]),
-        direccion: buscarColumna(encabezados, ["Direccion"]),
         localidad: buscarColumna(encabezados, ["Localidad"]),
         coordenadaX: buscarColumna(encabezados, [
             "Coordenada X",
@@ -254,7 +256,9 @@ function procesarExcelLecturas(origen, tipo) {
             cuenta_contrato: idServicio,
             aviso: idServicio,
             medidor: obtener(fila, "medidor"),
-            direccion: obtener(fila, "direccion"),
+            direccion: columnasDireccion
+                .map(columna => String(fila[columna] ?? "").trim())
+                .find(Boolean) || "",
             localidad: obtener(fila, "localidad"),
             coordenada_x: obtener(fila, "coordenadaX") || null,
             coordenada_y: obtener(fila, "coordenadaY") || null,

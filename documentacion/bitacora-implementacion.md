@@ -448,6 +448,8 @@ El script `backend/migrate-trabajos-ubicacion.js` agrega de forma idempotente la
 
 ### Interfaz y verificaciones
 
-La pantalla Angular incluye `LECTURA`, presenta un resumen específico para ese formato y utiliza `finalize` para restablecer el estado de carga tanto ante éxito como ante error.
+La pantalla Angular incluye `LECTURA`, presenta un resumen específico para ese formato y utiliza `finalize` para restablecer el estado de carga tanto ante éxito como ante error. La notificación de éxito muestra los registros válidos y con errores; los errores de la API se muestran en la interfaz, y el resumen conserva el formato realmente importado aunque se cambie la selección.
 
-Se verificaron la sintaxis de los módulos backend, el mapeo con XLSX de prueba y la compilación Angular. El build reportó que el bundle inicial excede el presupuesto configurado. No se ha probado una importación de 30.000/129.000 filas ni contra la base remota.
+Para archivos `LECTURA`, el mapeo de dirección normaliza mayúsculas, espacios y tildes, y usa el primer valor no vacío entre columnas equivalentes (por ejemplo `Direccion` y `DIRECCIÓN`).
+
+Se verificaron la sintaxis de los módulos backend, el mapeo de columnas de dirección con XLSX de prueba y la compilación Angular. El build reportó que el bundle inicial excede el presupuesto configurado. No se ha probado una importación de 30.000/129.000 filas ni contra la base remota.
