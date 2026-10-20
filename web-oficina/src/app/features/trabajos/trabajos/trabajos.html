@@ -16,7 +16,7 @@
 			<p class="eyebrow">OPERACIONES</p>
 			<h1>Gestión de trabajos</h1>
 		</div>
-		<span class="result-count" *ngIf="!cargando">{{ trabajos.length }} resultados</span>
+		<span class="result-count" *ngIf="!cargando">{{ totalTrabajos }} resultados</span>
 	</div>
 
 	<section class="filters" aria-label="Filtros de trabajos">
@@ -33,7 +33,7 @@
 			<input id="cuadrilla" type="text" placeholder="Nombre, ID o código" [(ngModel)]="filtros.cuadrilla_id">
 		</div>
 		<div class="filter-actions">
-			<button type="button" class="btn btn-primary" (click)="cargarTrabajos()">Filtrar</button>
+			<button type="button" class="btn btn-primary" (click)="cambiarFiltros()">Filtrar</button>
 			<button type="button" class="btn btn-light" (click)="limpiarFiltros()">Limpiar</button>
 		</div>
 	</section>
@@ -79,6 +79,26 @@
 					</tr>
 				</tbody>
 			</table>
+		</div>
+
+		<div *ngIf="!cargando && totalTrabajos > 0" class="pagination-controls">
+			<span class="page-range">
+				Mostrando {{ primerResultado }}–{{ ultimoResultado }} de {{ totalTrabajos }}
+			</span>
+			<label class="page-size">
+				Filas por página
+				<select [ngModel]="limite" (ngModelChange)="cambiarLimite($event)">
+					<option *ngFor="let opcion of opcionesLimite" [ngValue]="opcion">{{ opcion }}</option>
+				</select>
+			</label>
+			<div class="page-buttons">
+				<button type="button" class="btn btn-light btn-sm" [disabled]="offset === 0 || cargando" (click)="paginaAnterior()">
+					Anterior
+				</button>
+				<button type="button" class="btn btn-light btn-sm" [disabled]="offset + trabajos.length >= totalTrabajos || cargando" (click)="paginaSiguiente()">
+					Siguiente
+				</button>
+			</div>
 		</div>
 
 		<div *ngIf="!cargando && trabajos.length === 0" class="empty-state">

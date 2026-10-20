@@ -5,15 +5,60 @@ const obtenerTrabajos = async (req, res) => {
   try {
     const { rol, trabajador_id } = req.usuario;
     const { vista, fecha_desde, fecha_hasta, cuadrilla } = req.query;
+    const limit = req.query.limit === undefined ? 250 : Number(req.query.limit);
+    const offset = req.query.offset === undefined ? 0 : Number(req.query.offset);
+
+    if (
+      !Number.isSafeInteger(limit) ||
+      limit < 1 ||
+      limit > 1000 ||
+      !Number.isSafeInteger(offset) ||
+      offset < 0
+    ) {
+      return res.status(400).json({
+        success: false,
+        message: "Los parámetros de paginación no son válidos"
+      });
+    }
 
     let sql = `
       SELECT
         t.id,
         t.cuenta_contrato,
         t.aviso,
-        t.direccion,
-        t.localidad,
-        t.medidor,
+        COALESCE(
+          NULLIF(TRIM(t.direccion), ''),
+          (
+            SELECT NULLIF(TRIM(t2.direccion), '')
+            FROM trabajos t2
+            WHERE t2.cuenta_contrato = t.cuenta_contrato
+              AND NULLIF(TRIM(t2.direccion), '') IS NOT NULL
+            ORDER BY (t2.tipo = 'LECTURA') DESC, t2.id DESC
+            LIMIT 1
+          )
+        ) AS direccion,
+        COALESCE(
+          NULLIF(TRIM(t.localidad), ''),
+          (
+            SELECT NULLIF(TRIM(t2.localidad), '')
+            FROM trabajos t2
+            WHERE t2.cuenta_contrato = t.cuenta_contrato
+              AND NULLIF(TRIM(t2.localidad), '') IS NOT NULL
+            ORDER BY (t2.tipo = 'LECTURA') DESC, t2.id DESC
+            LIMIT 1
+          )
+        ) AS localidad,
+        COALESCE(
+          NULLIF(TRIM(t.medidor), ''),
+          (
+            SELECT NULLIF(TRIM(t2.medidor), '')
+            FROM trabajos t2
+            WHERE t2.cuenta_contrato = t.cuenta_contrato
+              AND NULLIF(TRIM(t2.medidor), '') IS NOT NULL
+            ORDER BY (t2.tipo = 'LECTURA') DESC, t2.id DESC
+            LIMIT 1
+          )
+        ) AS medidor,
         t.fecha,
         t.hora,
         t.tipo,
@@ -89,13 +134,26 @@ const obtenerTrabajos = async (req, res) => {
       params.push(fecha_hasta);
     }
 
-    sql += " ORDER BY t.fecha DESC, t.hora DESC LIMIT 250";
+    const whereClause = sql.slice(sql.indexOf("WHERE 1=1"));
+    const countSql = `
+      SELECT COUNT(*) AS total
+      FROM trabajos t
+      LEFT JOIN cuadrillas c ON t.cuadrilla_id = c.id
+      LEFT JOIN trabajadores tr ON t.trabajador_id = tr.id
+      ${whereClause}
+    `;
+    const [countRows] = await pool.query(countSql, params);
+    const total = Number(countRows[0].total);
 
-    const [rows] = await pool.query(sql, params);
+    sql += " ORDER BY t.fecha DESC, t.hora DESC LIMIT ? OFFSET ?";
+
+    const [rows] = await pool.query(sql, [...params, limit, offset]);
 
     return res.json({
       success: true,
-      total: rows.length,
+      total,
+      limit,
+      offset,
       data: rows
     });
   } catch (error) {

@@ -22,6 +22,10 @@ export class TrabajosComponent implements OnInit {
 
   vistaActual = 'PENDIENTES';
   trabajos: any[] = [];
+  totalTrabajos = 0;
+  limite = 250;
+  offset = 0;
+  readonly opcionesLimite = [250, 500, 1000];
   cargando = false;
   mensajeError = '';
   usuarioActual: any = null;
@@ -53,15 +57,19 @@ export class TrabajosComponent implements OnInit {
       vista: this.vistaActual,
       fecha_desde: this.filtros.fecha_desde || undefined,
       fecha_hasta: this.filtros.fecha_hasta || undefined,
-      cuadrilla_id: this.filtros.cuadrilla_id || undefined
+      cuadrilla_id: this.filtros.cuadrilla_id || undefined,
+      limit: this.limite,
+      offset: this.offset
     }).subscribe({
       next: respuesta => {
         this.cargando = false;
         this.trabajos = respuesta.success ? respuesta.data || [] : [];
+        this.totalTrabajos = respuesta.success ? respuesta.total : 0;
       },
       error: error => {
         this.cargando = false;
         this.trabajos = [];
+        this.totalTrabajos = 0;
         this.mensajeError = 'Error al obtener el listado de trabajos.';
         console.error(error);
       }
@@ -71,13 +79,46 @@ export class TrabajosComponent implements OnInit {
   cambiarVista(vista: string): void {
     if (this.vistaActual !== vista) {
       this.vistaActual = vista;
+      this.offset = 0;
+      this.cargarTrabajos();
+    }
+  }
+
+  cambiarFiltros(): void {
+    this.offset = 0;
+    this.cargarTrabajos();
+  }
+
+  cambiarLimite(limite: number): void {
+    this.limite = limite;
+    this.offset = 0;
+    this.cargarTrabajos();
+  }
+
+  paginaAnterior(): void {
+    this.offset = Math.max(0, this.offset - this.limite);
+    this.cargarTrabajos();
+  }
+
+  paginaSiguiente(): void {
+    if (this.offset + this.trabajos.length < this.totalTrabajos) {
+      this.offset += this.limite;
       this.cargarTrabajos();
     }
   }
 
   limpiarFiltros(): void {
     this.filtros = { fecha_desde: '', fecha_hasta: '', cuadrilla_id: '' };
+    this.offset = 0;
     this.cargarTrabajos();
+  }
+
+  get primerResultado(): number {
+    return this.totalTrabajos === 0 ? 0 : this.offset + 1;
+  }
+
+  get ultimoResultado(): number {
+    return this.offset + this.trabajos.length;
   }
 
   cerrarSesion(): void {

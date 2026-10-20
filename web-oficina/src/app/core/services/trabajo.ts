@@ -8,6 +8,16 @@ export interface FiltrosTrabajos {
   fecha_desde?: string;
   fecha_hasta?: string;
   cuadrilla_id?: string;
+  limit?: number;
+  offset?: number;
+}
+
+export interface RespuestaTrabajos {
+  success: boolean;
+  total: number;
+  limit: number;
+  offset: number;
+  data: any[];
 }
 
 @Injectable({
@@ -25,7 +35,9 @@ export class TrabajoService {
     if (filtros.fecha_desde) params = params.set('fecha_desde', filtros.fecha_desde);
     if (filtros.fecha_hasta) params = params.set('fecha_hasta', filtros.fecha_hasta);
     if (filtros.cuadrilla_id) params = params.set('cuadrilla', filtros.cuadrilla_id);
+    if (filtros.limit !== undefined) params = params.set('limit', filtros.limit);
+    if (filtros.offset !== undefined) params = params.set('offset', filtros.offset);
 
-    return this.http.get(this.apiUrl, { params });
+    return this.http.get<RespuestaTrabajos>(this.apiUrl, { params });
   }
 }
