@@ -23,6 +23,7 @@ export class TrabajosComponent implements OnInit {
   vistaActual = 'PENDIENTES';
   trabajos: any[] = [];
   totalTrabajos = 0;
+  conteos: Record<string, number> | null = null;
   limite = 250;
   offset = 0;
   readonly opcionesLimite = [250, 500, 1000];
@@ -65,11 +66,13 @@ export class TrabajosComponent implements OnInit {
         this.cargando = false;
         this.trabajos = respuesta.success ? respuesta.data || [] : [];
         this.totalTrabajos = respuesta.success ? respuesta.total : 0;
+        this.conteos = respuesta.success ? respuesta.conteos : null;
       },
       error: error => {
         this.cargando = false;
         this.trabajos = [];
         this.totalTrabajos = 0;
+        this.conteos = null;
         this.mensajeError = 'Error al obtener el listado de trabajos.';
         console.error(error);
       }

@@ -46,6 +46,7 @@
 			[class]="'tab tab-' + vista.color"
 			(click)="cambiarVista(vista.clave)">
 			<span class="tab-dot"></span>{{ vista.etiqueta }}
+			<span *ngIf="conteos" class="tab-count">{{ conteos[vista.clave] ?? 0 }}</span>
 		</button>
 	</nav>
 

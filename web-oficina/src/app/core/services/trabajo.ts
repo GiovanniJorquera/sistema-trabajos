@@ -15,6 +15,7 @@ export interface FiltrosTrabajos {
 export interface RespuestaTrabajos {
   success: boolean;
   total: number;
+  conteos: Record<'PENDIENTES' | 'CORTE' | 'REPOSICION' | 'FALLIDAS', number>;
   limit: number;
   offset: number;
   data: any[];
@@ -28,7 +29,7 @@ export class TrabajoService {
 
   constructor(private http: HttpClient) {}
 
-  obtenerTrabajos(filtros: FiltrosTrabajos): Observable<any> {
+  obtenerTrabajos(filtros: FiltrosTrabajos): Observable<RespuestaTrabajos> {
     let params = new HttpParams();
 
     if (filtros.vista) params = params.set('vista', filtros.vista);

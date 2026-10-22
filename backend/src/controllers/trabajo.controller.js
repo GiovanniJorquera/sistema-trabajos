@@ -102,6 +102,18 @@ const obtenerTrabajos = async (req, res) => {
       });
     }
 
+    if (fecha_desde) {
+      sql += " AND t.fecha >= ?";
+      params.push(fecha_desde);
+    }
+
+    if (fecha_hasta) {
+      sql += " AND t.fecha <= ?";
+      params.push(fecha_hasta);
+    }
+
+    const baseWhereClause = sql.slice(sql.indexOf("WHERE 1=1"));
+    const baseParams = [...params];
     if (vista) {
       switch (vista.toUpperCase()) {
         case "CORTE":
@@ -124,15 +136,26 @@ const obtenerTrabajos = async (req, res) => {
       }
     }
 
-    if (fecha_desde) {
-      sql += " AND t.fecha >= ?";
-      params.push(fecha_desde);
-    }
-
-    if (fecha_hasta) {
-      sql += " AND t.fecha <= ?";
-      params.push(fecha_hasta);
-    }
+    const [countRows] = await pool.query(
+      `
+        SELECT
+          COALESCE(SUM(CASE WHEN t.resultado IN ('PENDIENTE', 'POR_REVISAR') THEN 1 ELSE 0 END), 0) AS pendientes,
+          COALESCE(SUM(CASE WHEN t.tipo = 'CORTE' AND t.resultado = 'COMPLETADO' THEN 1 ELSE 0 END), 0) AS corte,
+          COALESCE(SUM(CASE WHEN t.tipo = 'REPOSICION' AND t.resultado = 'COMPLETADO' THEN 1 ELSE 0 END), 0) AS reposicion,
+          COALESCE(SUM(CASE WHEN t.resultado = 'FALLIDO' THEN 1 ELSE 0 END), 0) AS fallidas
+        FROM trabajos t
+        LEFT JOIN cuadrillas c ON t.cuadrilla_id = c.id
+        LEFT JOIN trabajadores tr ON t.trabajador_id = tr.id
+        ${baseWhereClause}
+      `,
+      baseParams
+    );
+    const conteos = {
+      PENDIENTES: Number(countRows[0].pendientes),
+      CORTE: Number(countRows[0].corte),
+      REPOSICION: Number(countRows[0].reposicion),
+      FALLIDAS: Number(countRows[0].fallidas)
+    };
 
     const whereClause = sql.slice(sql.indexOf("WHERE 1=1"));
     const countSql = `
@@ -142,8 +165,8 @@ const obtenerTrabajos = async (req, res) => {
       LEFT JOIN trabajadores tr ON t.trabajador_id = tr.id
       ${whereClause}
     `;
-    const [countRows] = await pool.query(countSql, params);
-    const total = Number(countRows[0].total);
+    const [totalRows] = await pool.query(countSql, params);
+    const total = Number(totalRows[0].total);
 
     sql += " ORDER BY t.fecha DESC, t.hora DESC LIMIT ? OFFSET ?";
 
@@ -152,6 +175,7 @@ const obtenerTrabajos = async (req, res) => {
     return res.json({
       success: true,
       total,
+      conteos,
       limit,
       offset,
       data: rows

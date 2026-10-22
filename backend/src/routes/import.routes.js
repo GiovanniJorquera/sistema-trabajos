@@ -80,7 +80,15 @@ router.post(
                 .trim()
                 .toUpperCase() || "LECTURA";
 
-            const resultado = procesarExcel(filePath, tipo);
+            let resultado;
+            try {
+                resultado = procesarExcel(filePath, tipo);
+            } catch (error) {
+                return res.status(400).json({
+                    success: false,
+                    message: error.message
+                });
+            }
 
             connection = await pool.getConnection();
             await connection.beginTransaction();
@@ -218,28 +226,47 @@ router.post(
                 registrosValidos += 1;
             }
 
+            const estadoImportacion = registrosValidos > 0
+                ? "COMPLETADA"
+                : "FALLIDA";
             await connection.execute(
                 `UPDATE importaciones
-                 SET registros_validos = ?, registros_error = ?, estado = 'COMPLETADA'
+                 SET registros_validos = ?, registros_error = ?, estado = ?
                  WHERE id = ?`,
-                [registrosValidos, registrosError, importacion.insertId]
+                [registrosValidos, registrosError, estadoImportacion, importacion.insertId]
             );
 
             await connection.commit();
 
-            res.json({
+            const resumen = {
+                total: resultado.registros.length,
+                insertados: registrosValidos - actualizados,
+                actualizados,
+                omitidos: registrosError,
+                registros_validos: registrosValidos,
+                registros_error: registrosError,
+                ...resultado.resumen
+            };
+
+            if (registrosValidos === 0) {
+                return res.status(422).json({
+                    success: false,
+                    message: `No se importaron registros. Se rechazaron ${registrosError} filas; verifica que el archivo corresponda al formato ${tipo} y que sus datos estén completos.`,
+                    archivo: req.file.originalname,
+                    tipo,
+                    resumen
+                });
+            }
+
+            return res.json({
                 success: true,
-                message: "Archivo importado correctamente",
+                message: registrosError > 0
+                    ? `Importación parcial: ${registrosValidos} registros guardados y ${registrosError} filas rechazadas.`
+                    : `Archivo importado correctamente: ${registrosValidos} registros guardados.`,
                 archivo: req.file.originalname,
                 tipo,
                 importacion_id: importacion.insertId,
-                resumen: {
-                    total: resultado.registros.length,
-                    insertados: registrosValidos - actualizados,
-                    actualizados,
-                    omitidos: registrosError,
-                    ...resultado.resumen
-                }
+                resumen
             });
         } catch (error) {
             if (connection) {
@@ -247,9 +274,9 @@ router.post(
             }
 
             console.error("Error al importar Excel:", error);
-            res.status(400).json({
+            res.status(500).json({
                 success: false,
-                message: error.message
+                message: "No se pudo guardar el archivo. Intenta nuevamente o contacta al administrador."
             });
         } finally {
             if (filePath) {

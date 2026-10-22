@@ -265,6 +265,7 @@ Archivos:
 Se reemplazó el componente generado por un panel funcional con:
 
 - Pestañas `PENDIENTES`, `CORTE`, `REPOSICION` y `FALLIDAS`.
+- Cada pestaña muestra el total de trabajos que coincide con la vista y los filtros vigentes; el backend calcula los cuatro totales sin depender de la página actual.
 - Filtros por fecha.
 - Filtro por cuadrilla para administradores.
 - Tabla responsive.
@@ -453,3 +454,26 @@ La pantalla Angular incluye `LECTURA`, presenta un resumen específico para ese 
 Para archivos `LECTURA`, el mapeo de dirección normaliza mayúsculas, espacios y tildes, y usa el primer valor no vacío entre columnas equivalentes (por ejemplo `Direccion` y `DIRECCIÓN`).
 
 Se verificaron la sintaxis de los módulos backend, el mapeo de columnas de dirección con XLSX de prueba y la compilación Angular. El build reportó que el bundle inicial excede el presupuesto configurado. No se ha probado una importación de 30.000/129.000 filas ni contra la base remota.
+
+### Mejoras de Gestión de trabajos e importación (22-oct-2026)
+
+#### Gestión de trabajos
+
+- La API `GET /api/trabajos` pagina el listado con `limit` y `offset`; acepta páginas de hasta 1.000 registros y conserva 250 como valor predeterminado. La respuesta informa el total filtrado, el límite y el desplazamiento.
+- La interfaz ofrece tamaños de página de 250, 500 y 1.000 filas, botones Anterior/Siguiente y el rango mostrado.
+- La API también calcula los conteos de `PENDIENTES`, `CORTE`, `REPOSICION` y `FALLIDAS` sin aplicar la vista activa ni el límite de página. Los conteos sí respetan el rol y filtros de fecha/cuadrilla. La definición de cada conteo sigue la de sus pestañas: pendientes (`PENDIENTE`/`POR_REVISAR`), cortes y reposiciones completados, y fallidos (`FALLIDO`).
+- Las pestañas muestran esos conteos junto a sus etiquetas.
+- La columna de cuenta muestra la dirección. Cuando la dirección, localidad o medidor del trabajo están vacíos, la consulta busca el primer valor disponible de la misma cuenta, priorizando registros `LECTURA` y luego el ID más reciente.
+- El filtro de cuadrilla admite coincidencias por nombre del trabajador, ID o código de cuadrilla.
+
+#### Notificaciones y validación de importación
+
+- Las alertas de importación permanecen visibles en pantalla y anuncian los errores y resultados a tecnologías de asistencia.
+- El éxito muestra el número de registros guardados. Las importaciones parciales se distinguen como advertencia y presentan el número de filas válidas y rechazadas.
+- Los archivos sin las columnas requeridas para `LECTURA`, `CORTE` o `REPOSICION` se rechazan con un mensaje de incompatibilidad. También se identifican acciones que corresponden claramente al otro formato entre `CORTE` y `REPOSICION`.
+- Si no se guarda ninguna fila, la importación queda `FALLIDA` y la API responde con error y resumen, en vez de indicar éxito. Los errores durante el guardado se notifican como error de servidor.
+- El resumen incluye registros realmente guardados y errores, y se conserva el tipo de archivo procesado aunque se cambie la selección.
+
+#### Verificación
+
+Se validaron los casos de mapeo y compatibilidad de archivos con XLSX de prueba, la consulta de conteos con filtros y la compilación del frontend. Las pruebas específicas de notificaciones de importación pasaron (2 pruebas). El build continúa advirtiendo que el bundle inicial excede el presupuesto de 500 kB; no se verificó contra la base remota.

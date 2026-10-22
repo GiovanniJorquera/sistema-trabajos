@@ -18,6 +18,7 @@ export class ImportacionComponent {
   cargando: boolean = false;
   mensajeExito: string = '';
   mensajeError: string = '';
+  importacionParcial = false;
   resumenImportacion: any = null;
   tipoSeleccionado: 'CORTE' | 'REPOSICION' | 'LECTURA' = 'CORTE';
   tipoImportado: 'CORTE' | 'REPOSICION' | 'LECTURA' | null = null;
@@ -34,6 +35,7 @@ export class ImportacionComponent {
     this.archivoSeleccionado = null;
     this.mensajeExito = '';
     this.mensajeError = '';
+    this.importacionParcial = false;
     this.resumenImportacion = null;
     this.tipoImportado = null;
 
@@ -54,6 +56,7 @@ export class ImportacionComponent {
     this.cargando = true;
     this.mensajeExito = '';
     this.mensajeError = '';
+    this.importacionParcial = false;
     this.resumenImportacion = null;
     this.tipoImportado = null;
 
@@ -70,24 +73,40 @@ export class ImportacionComponent {
           this.resumenImportacion = respuesta.resumen || null;
           this.tipoImportado = this.tipoSeleccionado;
           if (this.resumenImportacion) {
-            const validos = this.tipoImportado === 'LECTURA'
-              ? this.resumenImportacion.procesados ?? 0
-              : (this.resumenImportacion.total ?? 0) - (this.resumenImportacion.con_errores ?? 0);
-            const errores = this.resumenImportacion.errores
+            const validos = this.resumenImportacion.registros_validos
+              ?? (this.tipoImportado === 'LECTURA'
+                ? this.resumenImportacion.procesados
+                : (this.resumenImportacion.total ?? 0) - (this.resumenImportacion.con_errores ?? 0))
+              ?? 0;
+            const errores = this.resumenImportacion.registros_error
+              ?? this.resumenImportacion.omitidos
+              ?? this.resumenImportacion.errores
               ?? this.resumenImportacion.con_errores
               ?? 0;
-            this.mensajeExito = `¡Archivo importado con éxito! ${validos} válidos, ${errores} errores.`;
+            this.importacionParcial = errores > 0;
+            this.mensajeExito = errores > 0
+              ? `Importación parcial: ${validos} registros válidos y ${errores} ${errores === 1 ? 'fila con error' : 'filas con errores'}.`
+              : `¡Archivo importado con éxito! ${validos} ${validos === 1 ? 'registro válido' : 'registros válidos'}.`;
           } else {
             this.mensajeExito = respuesta.message || 'Archivo procesado correctamente.';
           }
           this.archivoSeleccionado = null;
         } else {
           this.mensajeError = respuesta.message || 'Ocurrió un error al procesar el archivo.';
+          this.resumenImportacion = respuesta.resumen || null;
+          this.tipoImportado = this.tipoSeleccionado;
         }
       },
       error: (err) => {
-        const detalle = typeof err.error === 'string' ? err.error : err.error?.message;
-        this.mensajeError = detalle || err.message || 'Error de conexión al subir el archivo.';
+        const detalle = typeof err.error === 'string'
+          ? err.error
+          : err.error?.message || err.error?.error?.message;
+        this.mensajeError = detalle
+          || (err.status === 0
+            ? 'No se pudo conectar con el servidor. Comprueba tu conexión e inténtalo nuevamente.'
+            : `No se pudo importar el archivo${err.status ? ` (HTTP ${err.status})` : ''}.`);
+        this.resumenImportacion = err.error?.resumen || null;
+        this.tipoImportado = this.resumenImportacion ? this.tipoSeleccionado : null;
         console.error(err);
       }
     });

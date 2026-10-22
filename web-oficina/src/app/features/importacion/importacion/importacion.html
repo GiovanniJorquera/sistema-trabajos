@@ -12,8 +12,12 @@
 		<h1>Importar trabajos desde Excel</h1>
 		<p class="intro">Carga órdenes en formato .xlsx o .xls y guárdalas en el sistema.</p>
 
-		<div *ngIf="mensajeError" class="alert alert-danger" role="alert">{{ mensajeError }}</div>
-		<div *ngIf="mensajeExito" class="alert alert-success" role="status">{{ mensajeExito }}</div>
+		<div *ngIf="mensajeError" class="alert alert-danger import-notification" role="alert" aria-live="assertive">
+			{{ mensajeError }}
+		</div>
+		<div *ngIf="mensajeExito" class="alert import-notification" [class.alert-success]="!importacionParcial" [class.alert-warning]="importacionParcial" role="status" aria-live="polite">
+			{{ mensajeExito }}
+		</div>
 
 		<div class="form-grid">
 			<div>
@@ -42,15 +46,17 @@
 			<div class="summary-grid" *ngIf="tipoImportado === 'LECTURA'; else resumenTrabajos">
 				<span>Total filas <strong>{{ resumenImportacion.total_filas }}</strong></span>
 				<span>Procesados <strong>{{ resumenImportacion.procesados }}</strong></span>
-				<span>Errores <strong>{{ resumenImportacion.errores }}</strong></span>
+				<span>Válidos <strong>{{ resumenImportacion.registros_validos ?? resumenImportacion.procesados }}</strong></span>
+				<span>Errores <strong>{{ resumenImportacion.registros_error ?? resumenImportacion.errores }}</strong></span>
 			</div>
 			<ng-template #resumenTrabajos>
 			<div class="summary-grid">
 				<span>Total <strong>{{ resumenImportacion.total }}</strong></span>
+				<span>Válidos <strong>{{ resumenImportacion.registros_validos ?? (resumenImportacion.total - resumenImportacion.con_errores) }}</strong></span>
 				<span>Completados <strong>{{ resumenImportacion.completados }}</strong></span>
 				<span>Fallidos <strong>{{ resumenImportacion.fallidos }}</strong></span>
 				<span>Pendientes <strong>{{ resumenImportacion.pendientes }}</strong></span>
-				<span>Con errores <strong>{{ resumenImportacion.con_errores }}</strong></span>
+				<span>Con errores <strong>{{ resumenImportacion.registros_error ?? resumenImportacion.con_errores }}</strong></span>
 			</div>
 			</ng-template>
 		</div>

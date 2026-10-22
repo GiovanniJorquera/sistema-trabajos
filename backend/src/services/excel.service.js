@@ -226,6 +226,13 @@ function procesarExcelLecturas(origen, tipo) {
         claveLectura: buscarColumna(encabezados, ["Clave Lect."]),
         claveObs: buscarColumna(encabezados, ["Clave Obs."])
     };
+
+    if (!columnas.servicio) {
+        throw new Error(
+            "El archivo no es compatible con LECTURA: falta la columna 'Id Servicio' o 'Cuenta Contrato'."
+        );
+    }
+
     const obtener = (fila, campo) => {
         const columna = columnas[campo];
         return columna ? String(fila[columna] ?? "").trim() : "";
@@ -327,7 +334,29 @@ function procesarExcel(origen, tipo = "LECTURA") {
 
     if (faltantes.length > 0) {
         throw new Error(
-            `Faltan columnas obligatorias: ${faltantes.join(", ")}`
+            `El archivo no es compatible con ${tipo}: faltan las columnas obligatorias ${faltantes.join(", ")}.`
+        );
+    }
+
+    const tipoAlternativo = tipo === "CORTE" ? "REPOSICION" : "CORTE";
+    const accionesTipo = new Set(
+        Object.values(REGLAS[tipo]).flat().map(normalizarTexto)
+    );
+    const accionesAlternativas = new Set(
+        Object.values(REGLAS[tipoAlternativo]).flat().map(normalizarTexto)
+    );
+    const accionesArchivo = filas
+        .map(fila => normalizarTexto(fila[columnas.accion]))
+        .filter(Boolean);
+
+    if (
+        accionesArchivo.length > 0 &&
+        accionesArchivo.every(
+            accion => accionesAlternativas.has(accion) && !accionesTipo.has(accion)
+        )
+    ) {
+        throw new Error(
+            `El archivo parece corresponder a ${tipoAlternativo}, pero se seleccionó ${tipo}.`
         );
     }
 
