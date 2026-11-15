@@ -1,23 +1,20 @@
-
 const XLSX = require("xlsx");
 
 function leerLibro(origen) {
     if (typeof origen === "string") {
         return XLSX.readFile(origen, { cellDates: true });
     }
-
     return XLSX.read(origen, {
         type: "buffer",
         cellDates: true
     });
 }
 
-// Normaliza encabezados, acciones y estados para compararlos.
+// Normaliza texto para comparaciones de encabezados y valores de dominio
 function normalizarTexto(valor) {
     if (valor === null || valor === undefined) {
         return "";
     }
-
     return String(valor)
         .normalize("NFD")
         .replace(/[\u0300-\u036f]/g, "")
@@ -26,36 +23,62 @@ function normalizarTexto(valor) {
         .toUpperCase();
 }
 
-// Busca una columna aunque el encabezado tenga diferencias
-// de mayúsculas, espacios o tildes.
+// Busca una columna en la lista de encabezados ignorando tildes y mayúsculas
 function buscarColumna(encabezados, posiblesNombres) {
     const normalizados = encabezados.map(normalizarTexto);
 
     for (const nombre of posiblesNombres) {
-        const indice = normalizados.indexOf(
-            normalizarTexto(nombre)
-        );
-
+        const indice = normalizados.indexOf(normalizarTexto(nombre));
         if (indice !== -1) {
             return encabezados[indice];
         }
     }
-
     return null;
 }
 
-const COLUMNAS = {
-    cuenta: ["CUENTA_CONTRATO", "CUENTA CONTRATO"],
-    aviso: ["AVISO", "NUMERO AVISO", "N° AVISO"],
-    fecha: ["FECHA", "DIA"],
-    hora: ["HORA"],
-    accion: ["ACCION", "ACCIÓN", "RESPUESTA"],
-    cuadrilla: ["CUADRILLA"],
-    direccion: ["DIRECCION", "DIRECCIÓN"],
-    localidad: ["COMUNA", "LOCALIDAD"],
-    medidor: ["MEDIDOR"],
-    plataforma: ["ESTADO_PLATAFORMA", "ESTADO PLATAFORMA"],
-    respuesta: ["ESTADO_RESPUESTA", "ESTADO RESPUESTA"]
+// Catálogo de columnas por tipo de archivo
+const COLUMNAS_POR_TIPO = {
+    CORTE: {
+        cuenta: ["CUENTA_CONTRATO", "CUENTA CONTRATO"],
+        aviso: ["AVISO", "NUMERO AVISO", "N° AVISO"],
+        fecha: ["FECHA", "DIA"],
+        hora: ["HORA"],
+        accion: ["ACCION", "ACCIÓN", "RESPUESTA"],
+        cuadrilla: ["CUADRILLA"],
+        direccion: ["DIRECCION", "DIRECCIÓN"],
+        localidad: ["COMUNA", "LOCALIDAD"],
+        medidor: ["MEDIDOR"],
+        plataforma: ["ESTADO_PLATAFORMA", "ESTADO PLATAFORMA"],
+        respuesta: ["ESTADO_RESPUESTA", "ESTADO RESPUESTA"]
+    },
+    REPOSICION: {
+        cuenta: ["CUENTA_CONTRATO", "CUENTA CONTRATO"],
+        aviso: ["AVISO", "NUMERO AVISO", "N° AVISO"],
+        fecha: ["FECHA", "DIA"],
+        hora: ["HORA"],
+        accion: ["ACCION", "ACCIÓN", "RESPUESTA"],
+        cuadrilla: ["CUADRILLA"],
+        direccion: ["DIRECCION", "DIRECCIÓN"],
+        localidad: ["COMUNA", "LOCALIDAD"],
+        medidor: ["MEDIDOR"],
+        plataforma: ["ESTADO_PLATAFORMA", "ESTADO PLATAFORMA"],
+        respuesta: ["ESTADO_RESPUESTA", "ESTADO RESPUESTA"]
+    },
+    LECTURA: {
+        cuenta: ["ID SERVICIO", "CUENTA CONTRATO", "CUENTA_CONTRATO"],
+        aviso: ["ID SERVICIO", "CUENTA CONTRATO", "AVISO"],
+        fecha: ["FECHA LECTURA", "FECHA", "DIA"],
+        hora: ["HORA LECTURA", "HORA"],
+        accion: ["CLAVE LECT.", "CLAVE LECTURA", "ACCION"],
+        codLector: ["COD LECTOR", "COD_LECTOR"],
+        nombreLector: ["NOMBRE LECTOR", "NOMBRE_LECTOR"],
+        direccion: ["DIRECCION", "DIRECCIÓN"],
+        localidad: ["LOCALIDAD", "COMUNA"],
+        medidor: ["MEDIDOR"],
+        coordenadaX: ["COORDENADA X", "COORDENADAS X", "LONGITUD", "LONGITUDE"],
+        coordenadaY: ["COORDENADA Y", "COORDENADAS Y", "LATITUD", "LATITUDE"],
+        observacion: ["CLAVE OBS.", "OBSERVACION"]
+    }
 };
 
 const REGLAS = {
@@ -89,22 +112,27 @@ const ESTADOS_PENDIENTES = [
     "EN RUTA"
 ];
 
+// Clasificación de estados conforme a Reglas de Negocio (Regla 2)
 function clasificar(tipo, accion, plataforma) {
     const accionNorm = normalizarTexto(accion);
     const estadoNorm = normalizarTexto(plataforma);
+
+    if (tipo === "LECTURA") {
+        return accionNorm ? "COMPLETADO" : "PENDIENTE";
+    }
 
     if (!accionNorm) {
         return "PENDIENTE";
     }
 
     const reglas = REGLAS[tipo];
-
-    if (reglas.COMPLETADO.includes(accionNorm)) {
-        return "COMPLETADO";
-    }
-
-    if (reglas.FALLIDO.includes(accionNorm)) {
-        return "FALLIDO";
+    if (reglas) {
+        if (reglas.COMPLETADO.includes(accionNorm)) {
+            return "COMPLETADO";
+        }
+        if (reglas.FALLIDO.includes(accionNorm)) {
+            return "FALLIDO";
+        }
     }
 
     if (ESTADOS_PENDIENTES.includes(estadoNorm)) {
@@ -121,9 +149,7 @@ function convertirFecha(valor) {
 
     if (typeof valor === "number") {
         const fecha = XLSX.SSF.parse_date_code(valor);
-
         if (!fecha) return null;
-
         return [
             fecha.y,
             String(fecha.m).padStart(2, "0"),
@@ -136,14 +162,12 @@ function convertirFecha(valor) {
 
         // Formato YYYY-MM-DD
         const iso = texto.match(/^(\d{4})-(\d{1,2})-(\d{1,2})$/);
-
         if (iso) {
             return `${iso[1]}-${iso[2].padStart(2, "0")}-${iso[3].padStart(2, "0")}`;
         }
 
         // Formato DD/MM/YYYY o DD-MM-YYYY
         const local = texto.match(/^(\d{1,2})[/-](\d{1,2})[/-](\d{4})$/);
-
         if (local) {
             return `${local[3]}-${local[2].padStart(2, "0")}-${local[1].padStart(2, "0")}`;
         }
@@ -172,7 +196,6 @@ function convertirHora(valor) {
 
     const texto = String(valor).trim();
     const match = texto.match(/^(\d{1,2}):(\d{2})(?::(\d{2}))?$/);
-
     if (!match) return null;
 
     return [
@@ -182,133 +205,30 @@ function convertirHora(valor) {
     ].join(":");
 }
 
-function procesarExcelLecturas(origen, tipo) {
-    const libro = leerLibro(origen);
-    const nombreHoja = libro.SheetNames[0];
-
-    if (!nombreHoja) {
-        throw new Error("El Excel no contiene hojas");
-    }
-
-    const filas = XLSX.utils.sheet_to_json(libro.Sheets[nombreHoja], {
-        defval: "",
-        raw: false
-    });
-
-    if (filas.length === 0) {
-        throw new Error("La primera hoja no contiene registros");
-    }
-
-    const encabezados = Object.keys(filas[0]);
-    const columnasDireccion = encabezados.filter(
-        encabezado => normalizarTexto(encabezado) === "DIRECCION"
-    );
-    const columnas = {
-        codLector: buscarColumna(encabezados, ["Cod Lector"]),
-        nombreLector: buscarColumna(encabezados, ["Nombre Lector"]),
-        servicio: buscarColumna(encabezados, ["Id Servicio", "Cuenta Contrato"]),
-        medidor: buscarColumna(encabezados, ["Medidor"]),
-        localidad: buscarColumna(encabezados, ["Localidad"]),
-        coordenadaX: buscarColumna(encabezados, [
-            "Coordenada X",
-            "Coordenadas X",
-            "Longitud",
-            "Longitude"
-        ]),
-        coordenadaY: buscarColumna(encabezados, [
-            "Coordenada Y",
-            "Coordenadas Y",
-            "Latitud",
-            "Latitude"
-        ]),
-        fecha: buscarColumna(encabezados, ["Fecha Lectura"]),
-        hora: buscarColumna(encabezados, ["Hora Lectura"]),
-        claveLectura: buscarColumna(encabezados, ["Clave Lect."]),
-        claveObs: buscarColumna(encabezados, ["Clave Obs."])
-    };
-
-    if (!columnas.servicio) {
-        throw new Error(
-            "El archivo no es compatible con LECTURA: falta la columna 'Id Servicio' o 'Cuenta Contrato'."
-        );
-    }
-
-    const obtener = (fila, campo) => {
-        const columna = columnas[campo];
-        return columna ? String(fila[columna] ?? "").trim() : "";
-    };
-    const resumen = {
-        total_filas: filas.length,
-        procesados: 0,
-        errores: 0
-    };
-
-    const registros = filas.map((fila, indice) => {
-        const errores = [];
-        const idServicio = obtener(fila, "servicio");
-
-        if (!idServicio) {
-            errores.push(`Fila ${indice + 2}: Falta 'Id Servicio'`);
-            resumen.errores += 1;
-        } else {
-            resumen.procesados += 1;
-        }
-
-        const claveLectura = obtener(fila, "claveLectura");
-
-        return {
-            fila: indice + 2,
-            cod_lector: obtener(fila, "codLector"),
-            nombre_lector: obtener(fila, "nombreLector"),
-            cuenta_contrato: idServicio,
-            aviso: idServicio,
-            medidor: obtener(fila, "medidor"),
-            direccion: columnasDireccion
-                .map(columna => String(fila[columna] ?? "").trim())
-                .find(Boolean) || "",
-            localidad: obtener(fila, "localidad"),
-            coordenada_x: obtener(fila, "coordenadaX") || null,
-            coordenada_y: obtener(fila, "coordenadaY") || null,
-            fecha: obtener(fila, "fecha"),
-            hora: obtener(fila, "hora"),
-            accion: claveLectura,
-            observacion: obtener(fila, "claveObs"),
-            tipo,
-            estado_plataforma: "Atendido",
-            estado_respuesta: "Completado",
-            resultado: claveLectura ? "EXITOSO" : "PENDIENTE",
-            errores
-        };
-    });
-
-    return {
-        hoja: nombreHoja,
-        resumen,
-        registros
-    };
-}
-
+/**
+ * Pipeline Unificado de Ingestión de Planillas Excel.
+ * Procesa indistintamente LECTURA, CORTE y REPOSICION garantizando validación de tipos,
+ * conversión uniforme de fechas/horas y una estructura de resumen simétrica.
+ *
+ * @param {string|Buffer} origen - Ruta de archivo o Buffer
+ * @param {string} tipo - 'LECTURA' | 'CORTE' | 'REPOSICION'
+ * @returns {Object} { hoja, resumen, registros, columnas_detectadas }
+ */
 function procesarExcel(origen, tipo = "LECTURA") {
     tipo = String(tipo || "LECTURA").trim().toUpperCase();
 
-    if (tipo === "LECTURA") {
-        return procesarExcelLecturas(origen, tipo);
+    if (!["LECTURA", "CORTE", "REPOSICION"].includes(tipo)) {
+        throw new Error("El tipo debe ser CORTE, REPOSICION o LECTURA");
     }
 
-    if (!["CORTE", "REPOSICION"].includes(tipo)) {
-        throw new Error("El tipo debe ser CORTE o REPOSICION");
-    }
-
+    // 1. Cargar libro y hoja
     const libro = leerLibro(origen);
-
     const nombreHoja = libro.SheetNames[0];
-
     if (!nombreHoja) {
         throw new Error("El Excel no contiene hojas");
     }
 
     const hoja = libro.Sheets[nombreHoja];
-
     const filas = XLSX.utils.sheet_to_json(hoja, {
         defval: "",
         raw: true
@@ -318,120 +238,156 @@ function procesarExcel(origen, tipo = "LECTURA") {
         throw new Error("La primera hoja no contiene registros");
     }
 
+    // 2. Mapear columnas según el esquema del tipo
     const encabezados = Object.keys(filas[0]);
-
+    const catalogo = COLUMNAS_POR_TIPO[tipo];
     const columnas = {};
 
-    for (const [campo, nombres] of Object.entries(COLUMNAS)) {
+    for (const [campo, nombres] of Object.entries(catalogo)) {
         columnas[campo] = buscarColumna(encabezados, nombres);
     }
 
-    const obligatorias = ["aviso", "accion", "cuadrilla"];
-
-    const faltantes = obligatorias.filter(
-        campo => !columnas[campo]
+    // Manejar múltiples columnas DIRECCION si existen
+    const columnasDireccion = encabezados.filter(
+        h => normalizarTexto(h) === "DIRECCION"
     );
 
-    if (faltantes.length > 0) {
-        throw new Error(
-            `El archivo no es compatible con ${tipo}: faltan las columnas obligatorias ${faltantes.join(", ")}.`
-        );
+    // 3. Validar columnas obligatorias
+    if (tipo === "LECTURA") {
+        if (!columnas.cuenta) {
+            throw new Error(
+                "El archivo no es compatible con LECTURA: falta la columna 'Id Servicio' o 'Cuenta Contrato'."
+            );
+        }
+    } else {
+        const obligatorias = ["aviso", "accion", "cuadrilla"];
+        const faltantes = obligatorias.filter(c => !columnas[c]);
+        if (faltantes.length > 0) {
+            throw new Error(
+                `El archivo no es compatible con ${tipo}: faltan las columnas obligatorias ${faltantes.join(", ")}.`
+            );
+        }
+
+        // Comprobación de seguridad cruzada (evitar cargar un corte como reposición o viceversa)
+        const tipoAlternativo = tipo === "CORTE" ? "REPOSICION" : "CORTE";
+        const accionesTipo = new Set(Object.values(REGLAS[tipo]).flat().map(normalizarTexto));
+        const accionesAlternativas = new Set(Object.values(REGLAS[tipoAlternativo]).flat().map(normalizarTexto));
+        const accionesArchivo = filas
+            .map(f => normalizarTexto(f[columnas.accion]))
+            .filter(Boolean);
+
+        if (
+            accionesArchivo.length > 0 &&
+            accionesArchivo.every(a => accionesAlternativas.has(a) && !accionesTipo.has(a))
+        ) {
+            throw new Error(`El archivo parece corresponder a ${tipoAlternativo}, pero se seleccionó ${tipo}.`);
+        }
     }
 
-    const tipoAlternativo = tipo === "CORTE" ? "REPOSICION" : "CORTE";
-    const accionesTipo = new Set(
-        Object.values(REGLAS[tipo]).flat().map(normalizarTexto)
-    );
-    const accionesAlternativas = new Set(
-        Object.values(REGLAS[tipoAlternativo]).flat().map(normalizarTexto)
-    );
-    const accionesArchivo = filas
-        .map(fila => normalizarTexto(fila[columnas.accion]))
-        .filter(Boolean);
-
-    if (
-        accionesArchivo.length > 0 &&
-        accionesArchivo.every(
-            accion => accionesAlternativas.has(accion) && !accionesTipo.has(accion)
-        )
-    ) {
-        throw new Error(
-            `El archivo parece corresponder a ${tipoAlternativo}, pero se seleccionó ${tipo}.`
-        );
-    }
-
+    // 4. Transformar y normalizar cada fila
     const registros = filas.map((fila, indice) => {
         const obtener = campo => {
-            const columna = columnas[campo];
-            return columna ? fila[columna] : "";
+            const col = columnas[campo];
+            return col !== null && col !== undefined ? fila[col] : "";
         };
-
-        const aviso = String(obtener("aviso")).trim();
-        const accion = String(obtener("accion")).trim();
-        const cuadrilla = String(obtener("cuadrilla")).trim();
-        const plataforma = String(obtener("plataforma")).trim();
-
-        const fechaOriginal = obtener("fecha");
-        const horaOriginal = obtener("hora");
-
-        const fecha = fechaOriginal === ""
-            ? null
-            : convertirFecha(fechaOriginal);
-
-        const hora = horaOriginal === ""
-            ? null
-            : convertirHora(horaOriginal);
 
         const errores = [];
 
-        if (!aviso) {
-            errores.push("Aviso vacío");
+        // Identificadores
+        const cuentaContrato = String(obtener("cuenta")).trim() || null;
+        let aviso = String(obtener("aviso")).trim();
+        if (!aviso && tipo === "LECTURA" && cuentaContrato) {
+            aviso = cuentaContrato;
         }
 
-        if (!cuadrilla) {
-            errores.push("Cuadrilla vacía");
+        if (!aviso) {
+            errores.push("Aviso / Id Servicio vacío");
         }
+
+        // Fechas y horas (unificadas con validación para todos los tipos)
+        const fechaOriginal = obtener("fecha");
+        const horaOriginal = obtener("hora");
+        const fecha = fechaOriginal === "" ? null : convertirFecha(fechaOriginal);
+        const hora = horaOriginal === "" ? null : convertirHora(horaOriginal);
 
         if (fechaOriginal !== "" && !fecha) {
             errores.push("Fecha inválida");
         }
-
         if (horaOriginal !== "" && !hora) {
             errores.push("Hora inválida");
         }
 
-        const resultado = clasificar(
-            tipo,
-            accion,
-            plataforma
-        );
+        // Dirección (multicolumna o unificada)
+        let direccion = String(obtener("direccion") ?? "").trim() || null;
+        if (!direccion && columnasDireccion.length > 0) {
+            direccion = columnasDireccion
+                .map(col => String(fila[col] ?? "").trim())
+                .find(Boolean) || null;
+        }
+
+        const localidad = String(obtener("localidad") ?? "").trim() || null;
+        const medidor = String(obtener("medidor") ?? "").trim() || null;
+        const accion = String(obtener("accion") ?? "").trim();
+        const plataforma = String(obtener("plataforma") ?? "").trim() || (tipo === "LECTURA" ? "Atendido" : null);
+        const respuesta = String(obtener("respuesta") ?? "").trim() || (tipo === "LECTURA" ? "Completado" : null);
+
+        // Personal
+        const cuadrilla = tipo !== "LECTURA" ? String(obtener("cuadrilla") ?? "").trim() : null;
+        const codLector = tipo === "LECTURA" ? String(obtener("codLector") ?? "").trim() : null;
+        const nombreLector = tipo === "LECTURA" ? String(obtener("nombreLector") ?? "").trim() : null;
+
+        if (tipo !== "LECTURA" && !cuadrilla) {
+            errores.push("Cuadrilla vacía");
+        }
+
+        const resultado = clasificar(tipo, accion, plataforma);
 
         return {
             fila: indice + 2,
-            cuenta_contrato: String(obtener("cuenta")).trim() || null,
+            cuenta_contrato: cuentaContrato,
             aviso,
             fecha,
             hora,
             tipo,
             accion,
             cuadrilla,
-            direccion: String(obtener("direccion") ?? "").trim() || null,
-            localidad: String(obtener("localidad") ?? "").trim() || null,
-            medidor: String(obtener("medidor") ?? "").trim() || null,
-            estado_plataforma: plataforma || null,
-            estado_respuesta: String(obtener("respuesta")).trim() || null,
+            cod_lector: codLector,
+            nombre_lector: nombreLector,
+            direccion,
+            localidad,
+            medidor,
+            coordenada_x: String(obtener("coordenadaX") ?? "").trim() || null,
+            coordenada_y: String(obtener("coordenadaY") ?? "").trim() || null,
+            observacion: String(obtener("observacion") ?? "").trim() || null,
+            estado_plataforma: plataforma,
+            estado_respuesta: respuesta,
             resultado,
             errores
         };
     });
 
+    // 5. Resumen unificado e invariante con soporte para todos los nombres esperados por Angular
+    const total = registros.length;
+    const conErrores = registros.filter(r => r.errores.length > 0).length;
+    const completados = registros.filter(r => r.resultado === "COMPLETADO").length;
+    const fallidos = registros.filter(r => r.resultado === "FALLIDO").length;
+    const pendientes = registros.filter(r => r.resultado === "PENDIENTE").length;
+    const porRevisar = registros.filter(r => r.resultado === "POR_REVISAR").length;
+    const validos = total - conErrores;
+
     const resumen = {
-        total: registros.length,
-        completados: registros.filter(r => r.resultado === "COMPLETADO").length,
-        fallidos: registros.filter(r => r.resultado === "FALLIDO").length,
-        pendientes: registros.filter(r => r.resultado === "PENDIENTE").length,
-        por_revisar: registros.filter(r => r.resultado === "POR_REVISAR").length,
-        con_errores: registros.filter(r => r.errores.length > 0).length
+        total,
+        total_filas: total,
+        procesados: validos,
+        registros_validos: validos,
+        registros_error: conErrores,
+        con_errores: conErrores,
+        errores: conErrores,
+        omitidos: conErrores,
+        completados,
+        fallidos,
+        pendientes,
+        por_revisar: porRevisar
     };
 
     return {
@@ -444,5 +400,8 @@ function procesarExcel(origen, tipo = "LECTURA") {
 
 module.exports = {
     procesarExcel,
-    normalizarTexto
+    normalizarTexto,
+    clasificar,
+    convertirFecha,
+    convertirHora
 };

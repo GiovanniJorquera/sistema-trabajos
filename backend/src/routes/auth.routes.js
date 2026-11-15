@@ -26,10 +26,13 @@ router.post("/login", async (req, res) => {
                 u.rol,
                 u.activo,
                 t.nombre AS nombre_trabajador,
-                t.cuadrilla_id
+                t.cuadrilla_id,
+                c.nombre AS nombre_cuadrilla
              FROM usuarios u
              LEFT JOIN trabajadores t
                 ON t.id = u.trabajador_id
+             LEFT JOIN cuadrillas c
+                ON c.id = t.cuadrilla_id
              WHERE u.nombre_usuario = ?
              LIMIT 1`,
             [nombre_usuario]
@@ -86,7 +89,8 @@ router.post("/login", async (req, res) => {
                 rol: usuario.rol,
                 trabajador_id: usuario.trabajador_id,
                 nombre: usuario.nombre_trabajador,
-                cuadrilla_id: usuario.cuadrilla_id
+                cuadrilla_id: usuario.cuadrilla_id,
+                nombre_cuadrilla: usuario.nombre_cuadrilla || null
             }
         });
 

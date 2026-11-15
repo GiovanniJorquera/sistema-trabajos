@@ -10,11 +10,16 @@ data class Trabajo(
     @SerializedName("hora") val hora: String?,
     @SerializedName("tipo") val tipo: String, // CORTE o REPOSICION
     @SerializedName("accion") val accion: String?,
-    @SerializedName("cuadrilla_id") val cuadrillaId: Int,
+    @SerializedName("cuadrilla_id") val cuadrillaId: Int?,
     @SerializedName("nombre_cuadrilla") val nombreCuadrilla: String?,
     @SerializedName("estado_plataforma") val estadoPlataforma: String?,
     @SerializedName("estado_respuesta") val estadoRespuesta: String?,
-    @SerializedName("resultado") val resultado: String?
+    @SerializedName("resultado") val resultado: String?,
+    @SerializedName("direccion") val direccion: String? = null,
+    @SerializedName("localidad") val localidad: String? = null,
+    @SerializedName("medidor") val medidor: String? = null,
+    @SerializedName("coordenada_x") val coordenadaX: String? = null,
+    @SerializedName("coordenada_y") val coordenadaY: String? = null
 )
 
 data class TrabajosResponse(

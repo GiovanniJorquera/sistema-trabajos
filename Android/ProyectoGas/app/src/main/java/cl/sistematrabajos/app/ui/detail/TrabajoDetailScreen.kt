@@ -58,6 +58,15 @@ fun TrabajoDetailScreen(
                             Text(text = "Tipo: ${t.tipo}", style = MaterialTheme.typography.titleMedium)
                             HorizontalDivider()
                             Text(text = "Cuenta Contrato: ${t.cuentaContrato}", style = MaterialTheme.typography.bodyLarge)
+                            if (!t.direccion.isNullOrBlank()) {
+                                Text(text = "Dirección: ${t.direccion}", style = MaterialTheme.typography.bodyMedium)
+                            }
+                            if (!t.localidad.isNullOrBlank()) {
+                                Text(text = "Localidad: ${t.localidad}", style = MaterialTheme.typography.bodyMedium)
+                            }
+                            if (!t.medidor.isNullOrBlank()) {
+                                Text(text = "Medidor: ${t.medidor}", style = MaterialTheme.typography.bodyMedium)
+                            }
                             Text(text = "Fecha programada: ${t.fecha} ${t.hora ?: ""}", style = MaterialTheme.typography.bodyMedium)
                             Text(text = "Acción: ${t.accion ?: "N/D"}", style = MaterialTheme.typography.bodyMedium)
                             Text(text = "Cuadrilla: ${t.nombreCuadrilla ?: "N/D"}", style = MaterialTheme.typography.bodyMedium)

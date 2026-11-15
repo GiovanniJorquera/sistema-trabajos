@@ -134,6 +134,9 @@ fun TrabajoItemCard(trabajo: Trabajo, onClick: () -> Unit) {
                 }
             }
             Text(text = "Cuenta Contrato: ${trabajo.cuentaContrato}", style = MaterialTheme.typography.bodyMedium)
+            if (!trabajo.direccion.isNullOrBlank()) {
+                Text(text = "Dirección: ${trabajo.direccion}", style = MaterialTheme.typography.bodySmall)
+            }
             Text(text = "Fecha: ${trabajo.fecha} ${trabajo.hora ?: ""}", style = MaterialTheme.typography.bodySmall)
             if (!trabajo.accion.isNullOrBlank()) {
                 Text(text = "Acción: ${trabajo.accion}", style = MaterialTheme.typography.bodySmall)
