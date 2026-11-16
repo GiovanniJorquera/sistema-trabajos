@@ -5,6 +5,9 @@ import { environment } from '../../../environments/environment';
 
 export interface FiltrosTrabajos {
   vista?: string;
+  tipo?: string;
+  resultado?: string;
+  busqueda?: string;
   fecha_desde?: string;
   fecha_hasta?: string;
   cuadrilla_id?: string;
@@ -33,6 +36,9 @@ export class TrabajoService {
     let params = new HttpParams();
 
     if (filtros.vista) params = params.set('vista', filtros.vista);
+    if (filtros.tipo) params = params.set('tipo', filtros.tipo);
+    if (filtros.resultado) params = params.set('resultado', filtros.resultado);
+    if (filtros.busqueda) params = params.set('busqueda', filtros.busqueda.trim());
     if (filtros.fecha_desde) params = params.set('fecha_desde', filtros.fecha_desde);
     if (filtros.fecha_hasta) params = params.set('fecha_hasta', filtros.fecha_hasta);
     if (filtros.cuadrilla_id) params = params.set('cuadrilla', filtros.cuadrilla_id);

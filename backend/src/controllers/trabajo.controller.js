@@ -15,6 +15,8 @@ const obtenerTrabajos = async (req, res) => {
       fecha_desde,
       fecha_hasta,
       cuadrilla,
+      busqueda,
+      q,
       limit,
       offset
     } = req.query;
@@ -28,7 +30,8 @@ const obtenerTrabajos = async (req, res) => {
         resultado,
         fecha_desde,
         fecha_hasta,
-        cuadrilla
+        cuadrilla,
+        busqueda: busqueda || q
       },
       paginacion: { limit, offset }
     });

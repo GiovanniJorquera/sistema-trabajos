@@ -24,10 +24,11 @@ class TrabajoRepository {
             resultado,
             fecha_desde,
             fecha_hasta,
-            cuadrilla
+            cuadrilla,
+            busqueda
         } = filtros;
 
-        const limit = paginacion.limit === undefined ? 250 : Number(paginacion.limit);
+        const limit = paginacion.limit === undefined ? 50 : Number(paginacion.limit);
         const offset = paginacion.offset === undefined ? 0 : Number(paginacion.offset);
 
         if (!Number.isSafeInteger(limit) || limit < 1 || limit > 1000 || !Number.isSafeInteger(offset) || offset < 0) {
@@ -49,8 +50,8 @@ class TrabajoRepository {
             }
             baseConditions.push("t.trabajador_id = ?");
             baseParams.push(trabajador_id);
-        } else if (rol === "ADMIN" || rol === "OFICINA") {
-            // ADMIN y OFICINA consultan todos los trabajos
+        } else if (rol === "ADMIN" || rol === "OFICINA" || rol === "CONTADOR") {
+            // ADMIN, OFICINA y CONTADOR consultan todos los trabajos
             if (cuadrilla) {
                 baseConditions.push("(tr.nombre LIKE ? OR c.id = ? OR c.codigo = ?)");
                 baseParams.push(`%${cuadrilla}%`, cuadrilla, cuadrilla);
@@ -115,6 +116,12 @@ class TrabajoRepository {
                 specificConditions.push("t.resultado = ?");
                 specificParams.push(estadoNorm);
             }
+        }
+
+        if (busqueda && busqueda.trim()) {
+            const term = `%${busqueda.trim()}%`;
+            specificConditions.push("(t.aviso LIKE ? OR t.cuenta_contrato LIKE ? OR t.direccion LIKE ? OR c.nombre LIKE ?)");
+            specificParams.push(term, term, term, term);
         }
 
         const specificWhereSql = specificConditions.length > 0

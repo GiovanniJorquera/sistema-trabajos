@@ -14,22 +14,25 @@ import { AuthService } from '../../../core/services/auth';
 })
 export class TrabajosComponent implements OnInit {
   vistas = [
-    { clave: 'PENDIENTES', etiqueta: 'Pendientes', color: 'warning' },
-    { clave: 'CORTE', etiqueta: 'Cortes', color: 'danger' },
-    { clave: 'REPOSICION', etiqueta: 'Reposiciones', color: 'success' },
-    { clave: 'FALLIDAS', etiqueta: 'Fallidas', color: 'secondary' }
+    { clave: 'PENDIENTES', etiqueta: 'Pendientes', color: 'amber' },
+    { clave: 'CORTE', etiqueta: 'Cortes', color: 'rose' },
+    { clave: 'REPOSICION', etiqueta: 'Reposiciones', color: 'emerald' },
+    { clave: 'FALLIDAS', etiqueta: 'Fallidas', color: 'slate' }
   ];
 
   vistaActual = 'PENDIENTES';
   trabajos: any[] = [];
   totalTrabajos = 0;
   conteos: Record<string, number> | null = null;
-  limite = 250;
+  limite = 50; // Optimizado: 50 filas por página para respuesta inmediata
   offset = 0;
-  readonly opcionesLimite = [250, 500, 1000];
   cargando = false;
   mensajeError = '';
   usuarioActual: any = null;
+
+  // Selección para panel inspector de detalle
+  trabajoSeleccionado: any = null;
+  textoBusqueda = '';
 
   filtros = {
     fecha_desde: '',
@@ -56,6 +59,7 @@ export class TrabajosComponent implements OnInit {
 
     this.trabajoService.obtenerTrabajos({
       vista: this.vistaActual,
+      busqueda: this.textoBusqueda || undefined,
       fecha_desde: this.filtros.fecha_desde || undefined,
       fecha_hasta: this.filtros.fecha_hasta || undefined,
       cuadrilla_id: this.filtros.cuadrilla_id || undefined,
@@ -67,12 +71,19 @@ export class TrabajosComponent implements OnInit {
         this.trabajos = respuesta.success ? respuesta.data || [] : [];
         this.totalTrabajos = respuesta.success ? respuesta.total : 0;
         this.conteos = respuesta.success ? respuesta.conteos : null;
+
+        // Mantener selección si existe en los nuevos datos
+        if (this.trabajoSeleccionado) {
+          const match = this.trabajos.find(t => t.id === this.trabajoSeleccionado.id);
+          this.trabajoSeleccionado = match || null;
+        }
       },
       error: error => {
         this.cargando = false;
         this.trabajos = [];
         this.totalTrabajos = 0;
         this.conteos = null;
+        this.trabajoSeleccionado = null;
         this.mensajeError = 'Error al obtener el listado de trabajos.';
         console.error(error);
       }
@@ -88,6 +99,19 @@ export class TrabajosComponent implements OnInit {
   }
 
   cambiarFiltros(): void {
+    this.offset = 0;
+    this.cargarTrabajos();
+  }
+
+  limpiarFiltros(): void {
+    this.filtros = { fecha_desde: '', fecha_hasta: '', cuadrilla_id: '' };
+    this.textoBusqueda = '';
+    this.offset = 0;
+    this.cargarTrabajos();
+  }
+
+  limpiarBusqueda(): void {
+    this.textoBusqueda = '';
     this.offset = 0;
     this.cargarTrabajos();
   }
@@ -110,18 +134,28 @@ export class TrabajosComponent implements OnInit {
     }
   }
 
-  limpiarFiltros(): void {
-    this.filtros = { fecha_desde: '', fecha_hasta: '', cuadrilla_id: '' };
-    this.offset = 0;
-    this.cargarTrabajos();
+  seleccionarTrabajo(t: any): void {
+    if (this.trabajoSeleccionado?.id === t.id) {
+      this.trabajoSeleccionado = null;
+    } else {
+      this.trabajoSeleccionado = t;
+    }
   }
 
-  get primerResultado(): number {
-    return this.totalTrabajos === 0 ? 0 : this.offset + 1;
+  cerrarDetalle(): void {
+    this.trabajoSeleccionado = null;
   }
 
-  get ultimoResultado(): number {
-    return this.offset + this.trabajos.length;
+  get totalPages(): number {
+    return Math.ceil(this.totalTrabajos / this.limite) || 1;
+  }
+
+  get currentPage(): number {
+    return Math.floor(this.offset / this.limite) + 1;
+  }
+
+  get trabajosFiltrados(): any[] {
+    return this.trabajos;
   }
 
   cerrarSesion(): void {

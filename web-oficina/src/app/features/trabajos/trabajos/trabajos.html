@@ -1,110 +1,315 @@
-<header class="topbar">
-	<div class="brand">Sistema de Trabajos</div>
-	<div class="session" *ngIf="usuarioActual">
-		<span>{{ usuarioActual.nombre_usuario || 'Usuario' }}</span>
-		<span class="role">{{ usuarioActual.rol }}</span>
-		<a *ngIf="usuarioActual.rol === 'ADMIN'" routerLink="/importar" class="btn btn-outline-warning btn-sm">Importar Excel</a>
-		<button type="button" class="btn btn-outline-light btn-sm" (click)="cerrarSesion()">
-			Cerrar sesión
-		</button>
-	</div>
-</header>
+<div class="app-layout">
+  <!-- Barra Lateral (Sidebar) -->
+  <aside class="app-sidebar">
+    <div class="sidebar-brand">
+      <div class="brand-logo">🔥</div>
+      <div class="brand-text">
+        <span class="brand-title">Sistema Trabajos</span>
+        <span class="brand-subtitle">Panel Central</span>
+      </div>
+    </div>
 
-<main class="workspace">
-	<div class="heading-row">
-		<div>
-			<p class="eyebrow">OPERACIONES</p>
-			<h1>Gestión de trabajos</h1>
-		</div>
-		<span class="result-count" *ngIf="!cargando">{{ totalTrabajos }} resultados</span>
-	</div>
+    <!-- Perfil de Usuario en Barra Lateral -->
+    <div class="user-card" *ngIf="usuarioActual">
+      <div class="user-avatar">
+        {{ (usuarioActual.nombre_usuario || 'U').charAt(0).toUpperCase() }}
+      </div>
+      <div class="user-details">
+        <span class="user-name">{{ usuarioActual.nombre_usuario || 'Usuario' }}</span>
+        <span class="role-pill" [class]="'role-' + (usuarioActual.rol || 'operador').toLowerCase()">
+          {{ usuarioActual.rol }}
+        </span>
+      </div>
+    </div>
 
-	<section class="filters" aria-label="Filtros de trabajos">
-		<div class="field">
-			<label for="fechaDesde">Fecha desde</label>
-			<input id="fechaDesde" type="date" [(ngModel)]="filtros.fecha_desde">
-		</div>
-		<div class="field">
-			<label for="fechaHasta">Fecha hasta</label>
-			<input id="fechaHasta" type="date" [(ngModel)]="filtros.fecha_hasta">
-		</div>
-		<div class="field" *ngIf="usuarioActual?.rol === 'ADMIN'">
-			<label for="cuadrilla">Cuadrilla</label>
-			<input id="cuadrilla" type="text" placeholder="Nombre, ID o código" [(ngModel)]="filtros.cuadrilla_id">
-		</div>
-		<div class="filter-actions">
-			<button type="button" class="btn btn-primary" (click)="cambiarFiltros()">Filtrar</button>
-			<button type="button" class="btn btn-light" (click)="limpiarFiltros()">Limpiar</button>
-		</div>
-	</section>
+    <!-- Navegación Principal -->
+    <nav class="sidebar-nav">
+      <div class="nav-section-title">OPERACIONES</div>
+      <a routerLink="/trabajos" class="nav-link active">
+        <span class="nav-icon">📋</span>
+        <span>Trabajos en Terreno</span>
+      </a>
+      <a *ngIf="usuarioActual?.rol === 'ADMIN'" routerLink="/importar" class="nav-link">
+        <span class="nav-icon">📥</span>
+        <span>Importar Excel</span>
+      </a>
+      <a *ngIf="usuarioActual?.rol === 'ADMIN'" routerLink="/usuarios" class="nav-link">
+        <span class="nav-icon">👥</span>
+        <span>Gestión de Usuarios</span>
+      </a>
+    </nav>
 
-	<nav class="tabs" aria-label="Vistas de trabajos">
-		<button
-			type="button"
-			*ngFor="let vista of vistas"
-			[class.active]="vistaActual === vista.clave"
-			[class]="'tab tab-' + vista.color"
-			(click)="cambiarVista(vista.clave)">
-			<span class="tab-dot"></span>{{ vista.etiqueta }}
-			<span *ngIf="conteos" class="tab-count">{{ conteos[vista.clave] ?? 0 }}</span>
-		</button>
-	</nav>
+    <!-- Footer de Barra Lateral: Cerrar Sesión -->
+    <div class="sidebar-footer">
+      <button type="button" class="btn-logout" (click)="cerrarSesion()">
+        <span class="logout-icon">🚪</span>
+        <span>Cerrar sesión</span>
+      </button>
+    </div>
+  </aside>
 
-	<div *ngIf="mensajeError" class="alert alert-danger">{{ mensajeError }}</div>
+  <!-- Área Principal de Trabajo -->
+  <main class="app-main">
+    <!-- Encabezado de Página -->
+    <header class="page-header">
+      <div>
+        <span class="eyebrow">MONITOREO & DESPACHO</span>
+        <h1 class="page-title">Gestión de Trabajos</h1>
+      </div>
+      <div class="header-summary" *ngIf="!cargando">
+        <span class="total-tag">{{ totalTrabajos }} registros totales</span>
+      </div>
+    </header>
 
-	<section class="table-panel">
-		<div *ngIf="cargando" class="loading">Cargando trabajos...</div>
+    <div *ngIf="mensajeError" class="alert alert-danger">{{ mensajeError }}</div>
 
-		<div *ngIf="!cargando && trabajos.length > 0" class="table-responsive">
-			<table class="table align-middle mb-0">
-				<thead>
-					<tr>
-						<th>ID</th>
-						<th>Fecha / hora</th>
-						<th>Tipo</th>
-						<th>Cuenta / dirección</th>
-						<th>Cuadrilla</th>
-						<th>Resultado</th>
-						<th>Acción</th>
-					</tr>
-				</thead>
-				<tbody>
-					<tr *ngFor="let trabajo of trabajos">
-						<td class="id-cell">#{{ trabajo.id }}</td>
-						<td>{{ trabajo.fecha | date:'dd/MM/yyyy' }}<small>{{ trabajo.hora }}</small></td>
-						<td><span class="type-label">{{ trabajo.tipo }}</span></td>
-						<td>{{ trabajo.cuenta_contrato || 'Sin cuenta' }}<small>{{ trabajo.direccion || 'Sin dirección' }}</small></td>
-						<td>{{ trabajo.cuadrilla_nombre || 'Sin cuadrilla' }}</td>
-						<td><span class="status" [class]="'status-' + (trabajo.resultado || 'sin-dato').toLowerCase()">{{ trabajo.resultado || 'Sin dato' }}</span></td>
-						<td>{{ trabajo.accion || trabajo.estado_plataforma || 'Sin acción' }}</td>
-					</tr>
-				</tbody>
-			</table>
-		</div>
+    <!-- Tarjetas KPI Superiores (Variante A) -->
+    <section class="kpi-banner">
+      <div class="kpi-card total">
+        <div class="kpi-meta">
+          <span class="kpi-label">TOTAL DISPONIBLE</span>
+          <span class="kpi-icon">📊</span>
+        </div>
+        <div class="kpi-number">{{ totalTrabajos }}</div>
+        <div class="kpi-desc">Registros en el sistema</div>
+      </div>
 
-		<div *ngIf="!cargando && totalTrabajos > 0" class="pagination-controls">
-			<span class="page-range">
-				Mostrando {{ primerResultado }}–{{ ultimoResultado }} de {{ totalTrabajos }}
-			</span>
-			<label class="page-size">
-				Filas por página
-				<select [ngModel]="limite" (ngModelChange)="cambiarLimite($event)">
-					<option *ngFor="let opcion of opcionesLimite" [ngValue]="opcion">{{ opcion }}</option>
-				</select>
-			</label>
-			<div class="page-buttons">
-				<button type="button" class="btn btn-light btn-sm" [disabled]="offset === 0 || cargando" (click)="paginaAnterior()">
-					Anterior
-				</button>
-				<button type="button" class="btn btn-light btn-sm" [disabled]="offset + trabajos.length >= totalTrabajos || cargando" (click)="paginaSiguiente()">
-					Siguiente
-				</button>
-			</div>
-		</div>
+      <div class="kpi-card kpi-amber" [class.kpi-active]="vistaActual === 'PENDIENTES'" (click)="cambiarVista('PENDIENTES')">
+        <div class="kpi-meta">
+          <span class="kpi-label">PENDIENTES</span>
+          <span class="kpi-badge">En Cola</span>
+        </div>
+        <div class="kpi-number text-amber">{{ conteos?.['PENDIENTES'] ?? 0 }}</div>
+        <div class="kpi-desc">Por ejecutar o revisar</div>
+      </div>
 
-		<div *ngIf="!cargando && trabajos.length === 0" class="empty-state">
-			<h2>No se encontraron trabajos</h2>
-			<p>Prueba otra vista o ajusta el rango de fechas.</p>
-		</div>
-	</section>
-</main>
+      <div class="kpi-card kpi-rose" [class.kpi-active]="vistaActual === 'CORTE'" (click)="cambiarVista('CORTE')">
+        <div class="kpi-meta">
+          <span class="kpi-label">CORTES</span>
+          <span class="kpi-badge">Realizados</span>
+        </div>
+        <div class="kpi-number text-rose">{{ conteos?.['CORTE'] ?? 0 }}</div>
+        <div class="kpi-desc">Cortes completados</div>
+      </div>
+
+      <div class="kpi-card kpi-emerald" [class.kpi-active]="vistaActual === 'REPOSICION'" (click)="cambiarVista('REPOSICION')">
+        <div class="kpi-meta">
+          <span class="kpi-label">REPOSICIONES</span>
+          <span class="kpi-badge">Restituidos</span>
+        </div>
+        <div class="kpi-number text-emerald">{{ conteos?.['REPOSICION'] ?? 0 }}</div>
+        <div class="kpi-desc">Reposiciones efectivas</div>
+      </div>
+
+      <div class="kpi-card kpi-slate" [class.kpi-active]="vistaActual === 'FALLIDAS'" (click)="cambiarVista('FALLIDAS')">
+        <div class="kpi-meta">
+          <span class="kpi-label">FALLIDAS</span>
+          <span class="kpi-badge">Rechazos</span>
+        </div>
+        <div class="kpi-number text-slate">{{ conteos?.['FALLIDAS'] ?? 0 }}</div>
+        <div class="kpi-desc">Sin acceso o impedimentos</div>
+      </div>
+    </section>
+
+    <!-- Barra de Filtros y Búsqueda -->
+    <section class="toolbar-section">
+      <div class="search-input-box">
+        <span class="search-icon">🔍</span>
+        <input 
+          type="text" 
+          placeholder="Buscar aviso, cuenta contrato o dirección (Presiona Enter)..." 
+          [(ngModel)]="textoBusqueda"
+          (keydown.enter)="cambiarFiltros()">
+        <button *ngIf="textoBusqueda" class="clear-btn" (click)="limpiarBusqueda()">✕</button>
+      </div>
+
+      <div class="filters-group">
+        <div class="filter-item">
+          <label>Desde:</label>
+          <input type="date" [(ngModel)]="filtros.fecha_desde">
+        </div>
+        <div class="filter-item">
+          <label>Hasta:</label>
+          <input type="date" [(ngModel)]="filtros.fecha_hasta">
+        </div>
+        <div class="filter-item" *ngIf="usuarioActual?.rol === 'ADMIN'">
+          <label>Cuadrilla:</label>
+          <input type="text" placeholder="Código o nombre" [(ngModel)]="filtros.cuadrilla_id">
+        </div>
+        <div class="toolbar-actions">
+          <button class="btn btn-primary btn-sm" (click)="cambiarFiltros()">Filtrar</button>
+          <button class="btn btn-outline-secondary btn-sm" (click)="limpiarFiltros()">Limpiar</button>
+        </div>
+      </div>
+    </section>
+
+    <!-- Pestañas Rápidas de Estados -->
+    <nav class="state-chips-nav">
+      <button 
+        type="button" 
+        *ngFor="let vista of vistas"
+        class="state-chip" 
+        [class.chip-active]="vistaActual === vista.clave"
+        (click)="cambiarVista(vista.clave)">
+        <span class="chip-dot" [class]="'dot-' + vista.color"></span>
+        <span>{{ vista.etiqueta }}</span>
+        <span class="chip-count">{{ conteos?.[vista.clave] ?? 0 }}</span>
+      </button>
+    </nav>
+
+    <!-- Contenido Operativo: Tabla + Panel Detallado Lateral (Variante B) -->
+    <div class="workspace-split" [class.has-inspector]="trabajoSeleccionado">
+      <!-- Tabla Principal -->
+      <div class="table-container">
+        <div *ngIf="cargando" class="loading-box">
+          <div class="spinner-border text-primary spinner-border-sm" role="status"></div>
+          <span>Cargando trabajos...</span>
+        </div>
+
+        <div *ngIf="!cargando && trabajosFiltrados.length === 0" class="empty-box">
+          <p>No se encontraron trabajos con los filtros actuales.</p>
+        </div>
+
+        <div *ngIf="!cargando && trabajosFiltrados.length > 0" class="table-responsive">
+          <table class="jobs-table">
+            <thead>
+              <tr>
+                <th>ID / AVISO</th>
+                <th>FECHA / HORA</th>
+                <th>TIPO</th>
+                <th>CUENTA CONTRATO & DIRECCIÓN</th>
+                <th>CUADRILLA</th>
+                <th>RESULTADO</th>
+                <th>ESTADO PLATAFORMA</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr 
+                *ngFor="let t of trabajosFiltrados" 
+                [class.row-selected]="trabajoSeleccionado?.id === t.id"
+                (click)="seleccionarTrabajo(t)">
+                <td>
+                  <span class="job-id">#{{ t.id }}</span>
+                  <small class="aviso-sub" *ngIf="t.aviso">Aviso: {{ t.aviso }}</small>
+                </td>
+                <td>
+                  <span class="date-main">{{ t.fecha | date:'dd/MM/yyyy' }}</span>
+                  <small class="time-sub">{{ t.hora || '--:--' }}</small>
+                </td>
+                <td>
+                  <span class="type-tag" [class.type-corte]="t.tipo === 'CORTE'" [class.type-repo]="t.tipo === 'REPOSICION'">
+                    {{ t.tipo }}
+                  </span>
+                </td>
+                <td>
+                  <div class="contract-text">{{ t.cuenta_contrato || 'Sin cuenta' }}</div>
+                  <small class="address-text">{{ t.direccion || 'Sin dirección' }}</small>
+                </td>
+                <td>
+                  <span class="cuadrilla-badge">{{ t.cuadrilla_nombre || 'Sin asignar' }}</span>
+                </td>
+                <td>
+                  <span class="result-badge" [class]="'badge-' + (t.resultado || 'pendiente').toLowerCase()">
+                    {{ t.resultado || 'PENDIENTE' }}
+                  </span>
+                </td>
+                <td>
+                  <span class="action-sub">{{ t.accion || t.estado_plataforma || '-' }}</span>
+                </td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+
+        <!-- Paginador Rápido -->
+        <div class="table-paginator" *ngIf="!cargando && totalTrabajos > 0">
+          <div class="page-meta">
+            Página <strong>{{ currentPage }}</strong> de <strong>{{ totalPages }}</strong> ({{ totalTrabajos }} resultados)
+          </div>
+          <div class="paginator-controls">
+            <label class="page-limit-selector">
+              Filas:
+              <select [ngModel]="limite" (ngModelChange)="cambiarLimite($event)">
+                <option [ngValue]="25">25</option>
+                <option [ngValue]="50">50</option>
+                <option [ngValue]="100">100</option>
+              </select>
+            </label>
+            <div class="btn-group">
+              <button class="btn btn-outline-secondary btn-sm" [disabled]="offset === 0 || cargando" (click)="paginaAnterior()">
+                ‹ Anterior
+              </button>
+              <button class="btn btn-outline-secondary btn-sm" [disabled]="offset + limite >= totalTrabajos || cargando" (click)="paginaSiguiente()">
+                Siguiente ›
+              </button>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Panel Lateral Detallado del Trabajo Seleccionado (Variante B) -->
+      <aside class="detail-inspector" *ngIf="trabajoSeleccionado">
+        <div class="inspector-header">
+          <div>
+            <span class="inspector-eyebrow">DETALLE DE LA ORDEN</span>
+            <h3 class="inspector-title">#{{ trabajoSeleccionado.id }} • {{ trabajoSeleccionado.tipo }}</h3>
+          </div>
+          <button type="button" class="close-inspector-btn" (click)="cerrarDetalle()">✕</button>
+        </div>
+
+        <div class="inspector-body">
+          <!-- Sección de Estado -->
+          <div class="inspector-card">
+            <label class="inspector-label">ESTADO DE OPERACIÓN</label>
+            <div class="result-highlight">
+              <span class="result-badge" [class]="'badge-' + (trabajoSeleccionado.resultado || 'pendiente').toLowerCase()">
+                {{ trabajoSeleccionado.resultado || 'PENDIENTE' }}
+              </span>
+              <div class="platform-action">
+                {{ trabajoSeleccionado.accion || trabajoSeleccionado.estado_plataforma || 'Sin acción informada' }}
+              </div>
+            </div>
+          </div>
+
+          <!-- Sección de Cliente y Dirección -->
+          <div class="inspector-card">
+            <label class="inspector-label">DATOS DEL SUMINISTRO</label>
+            <div class="data-row">
+              <span class="data-label">Número de Aviso:</span>
+              <strong class="data-val">{{ trabajoSeleccionado.aviso || 'N/A' }}</strong>
+            </div>
+            <div class="data-row">
+              <span class="data-label">Cuenta Contrato:</span>
+              <strong class="data-val">{{ trabajoSeleccionado.cuenta_contrato || 'N/A' }}</strong>
+            </div>
+            <div class="data-row">
+              <span class="data-label">Dirección:</span>
+              <span class="data-val">{{ trabajoSeleccionado.direccion || 'Sin dirección registrada' }}</span>
+            </div>
+            <div class="data-row" *ngIf="trabajoSeleccionado.comuna">
+              <span class="data-label">Comuna:</span>
+              <strong class="data-val">{{ trabajoSeleccionado.comuna }}</strong>
+            </div>
+          </div>
+
+          <!-- Sección Operativa y Cuadrilla -->
+          <div class="inspector-card">
+            <label class="inspector-label">ASIGNACIÓN Y HORARIO</label>
+            <div class="data-row">
+              <span class="data-label">Cuadrilla Asignada:</span>
+              <strong class="data-val">{{ trabajoSeleccionado.cuadrilla_nombre || 'Sin asignar' }}</strong>
+            </div>
+            <div class="data-row">
+              <span class="data-label">Fecha Programada:</span>
+              <strong class="data-val">{{ trabajoSeleccionado.fecha | date:'dd/MM/yyyy' }} {{ trabajoSeleccionado.hora || '' }}</strong>
+            </div>
+            <div class="data-row" *ngIf="trabajoSeleccionado.created_at">
+              <span class="data-label">Fecha Importación:</span>
+              <span class="data-val">{{ trabajoSeleccionado.created_at | date:'dd/MM/yyyy HH:mm' }}</span>
+            </div>
+          </div>
+        </div>
+      </aside>
+    </div>
+  </main>
+</div>
