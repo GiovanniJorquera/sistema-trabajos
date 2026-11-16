@@ -52,4 +52,27 @@ Este repositorio contiene la plataforma integral de gestión de trabajos en terr
 - **Contratos de API:** Cualquier cambio en rutas `/api/*` del backend debe preservar la compatibilidad con el cliente web (`web-oficina`) y la app móvil (`Android/ProyectoGas`).
 - **Seguridad:** No exponer `password_hash` en respuestas JSON; mantener roles controlados en endpoints privados.
 - **Consultas SQL:** Utilizar consultas parametrizadas a través del pool de `mysql2` para evitar inyección SQL.
+- **Separación Estricta de Estilos (CSS/SCSS):** Todos los estilos deben ubicarse exclusivamente en los archivos de hoja de estilo correspondientes (`.scss` o `.css`) de cada componente o globales (`styles.scss`). Queda estrictamente prohibido declarar estilos en línea (`style="..."`) o bloques `<style>` dentro de las plantillas HTML.
+- **Estilo de Código y UI (Apple Design Mandatorio):** De ahora en adelante, **todos los componentes, vistas, pantallas, modales, paneles y controles que se generen o modifiquen** deben seguir rigurosamente el modelo de la skill `apple-design` ([`.agents/skills/apple-design/SKILL.md`](.agents/skills/apple-design/SKILL.md) / [`apple-design.md`](apple-design.md)). Deben implementar la estética Apple HIG 2026 (Liquid Glass con `backdrop-filter`, tipografía SF Pro con cifras tabulares `.font-mono-sf`, tarjetas Bento, Inset Grouped lists, Dynamic Action Docks flotantes y micro-animaciones elásticas).
+
+---
+
+## Agent skills
+
+### Issue tracker
+
+Local markdown files in `.scratch/<feature>/issues/`. See `docs/agents/issue-tracker.md`.
+
+### Triage labels
+
+Canonical triage roles mapped 1:1 (`needs-triage`, `needs-info`, `ready-for-agent`, `ready-for-human`, `wontfix`). See `docs/agents/triage-labels.md`.
+
+### Domain docs
+
+Single-context (`GLOSSARY.md` at repo root, ADRs in `docs/adr/`). See `docs/agents/domain.md`.
+
+### Apple Design System
+
+Mandatory UI style guide for all web components. See `.agents/skills/apple-design/SKILL.md` and `apple-design.md`.
+
 

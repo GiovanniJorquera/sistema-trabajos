@@ -1,0 +1,651 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Prototipo: Cuadrillas, Líderes y Roles | Sistema Trabajos</title>
+  <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.2/dist/css/bootstrap.min.css" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <style>
+    :root {
+      --primary: #2563eb;
+      --primary-dark: #1d4ed8;
+      --sidebar-bg: #0f172a;
+      --sidebar-card: #1e293b;
+      --bg-main: #f8fafc;
+      --border-color: #e2e8f0;
+    }
+    body {
+      font-family: 'Inter', sans-serif;
+      background-color: var(--bg-main);
+      color: #1e293b;
+      margin: 0;
+      display: flex;
+      min-height: 100vh;
+    }
+    /* Sidebar */
+    .app-sidebar {
+      width: 270px;
+      background: var(--sidebar-bg);
+      color: #fff;
+      display: flex;
+      flex-direction: column;
+      flex-shrink: 0;
+      padding: 1.5rem 1rem;
+    }
+    .brand-logo {
+      font-size: 1.75rem;
+      margin-right: 0.75rem;
+    }
+    .brand-title {
+      font-weight: 700;
+      font-size: 1.1rem;
+      color: #fff;
+      letter-spacing: -0.02em;
+    }
+    .brand-subtitle {
+      font-size: 0.75rem;
+      color: #94a3b8;
+    }
+    .user-card {
+      background: var(--sidebar-card);
+      border-radius: 12px;
+      padding: 0.85rem 1rem;
+      margin: 1.5rem 0;
+      display: flex;
+      align-items: center;
+      gap: 0.85rem;
+    }
+    .user-avatar {
+      width: 40px;
+      height: 40px;
+      background: var(--primary);
+      border-radius: 10px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-weight: 700;
+    }
+    .role-badge {
+      font-size: 0.7rem;
+      font-weight: 600;
+      padding: 0.2rem 0.55rem;
+      border-radius: 9999px;
+    }
+    .role-admin { background: #fee2e2; color: #991b1b; }
+    .role-trabajador { background: #dbeafe; color: #1e40af; }
+    .role-oficina { background: #fef3c7; color: #92400e; }
+    .role-contador { background: #ede9fe; color: #5b21b6; }
+
+    .nav-link-custom {
+      display: flex;
+      align-items: center;
+      gap: 0.75rem;
+      padding: 0.75rem 1rem;
+      color: #94a3b8;
+      text-decoration: none;
+      border-radius: 8px;
+      font-weight: 500;
+      font-size: 0.9rem;
+      margin-bottom: 0.25rem;
+      transition: all 0.15s ease;
+      cursor: pointer;
+    }
+    .nav-link-custom:hover {
+      background: #1e293b;
+      color: #fff;
+    }
+    .nav-link-custom.active {
+      background: var(--primary);
+      color: #fff;
+    }
+
+    /* Main Area */
+    .app-main {
+      flex: 1;
+      padding: 2rem 2.5rem;
+      overflow-y: auto;
+    }
+    .page-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-bottom: 2rem;
+    }
+    .eyebrow {
+      text-transform: uppercase;
+      font-size: 0.75rem;
+      font-weight: 700;
+      letter-spacing: 0.08em;
+      color: #64748b;
+    }
+    .page-title {
+      font-size: 1.75rem;
+      font-weight: 700;
+      color: #0f172a;
+      margin: 0;
+    }
+
+    /* Cards */
+    .card-custom {
+      background: #fff;
+      border: 1px solid var(--border-color);
+      border-radius: 14px;
+      box-shadow: 0 1px 3px rgba(0,0,0,0.04);
+      margin-bottom: 1.5rem;
+    }
+    .leader-badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 0.35rem;
+      background: #fef3c7;
+      color: #92400e;
+      border: 1px solid #fde68a;
+      font-weight: 600;
+      font-size: 0.78rem;
+      padding: 0.25rem 0.65rem;
+      border-radius: 20px;
+    }
+    .tab-pills {
+      display: flex;
+      gap: 0.5rem;
+      background: #e2e8f0;
+      padding: 0.3rem;
+      border-radius: 10px;
+      width: fit-content;
+      margin-bottom: 1.5rem;
+    }
+    .tab-btn {
+      border: none;
+      background: transparent;
+      padding: 0.5rem 1.25rem;
+      border-radius: 8px;
+      font-size: 0.88rem;
+      font-weight: 600;
+      color: #475569;
+      cursor: pointer;
+      transition: all 0.2s;
+    }
+    .tab-btn.active {
+      background: #fff;
+      color: var(--primary);
+      box-shadow: 0 1px 2px rgba(0,0,0,0.06);
+    }
+    .proto-banner {
+      background: #eff6ff;
+      border-left: 4px solid var(--primary);
+      padding: 0.85rem 1.25rem;
+      border-radius: 0 8px 8px 0;
+      margin-bottom: 1.5rem;
+      font-size: 0.9rem;
+      color: #1e40af;
+    }
+  </style>
+</head>
+<body>
+
+  <!-- Sidebar -->
+  <aside class="app-sidebar">
+    <div class="d-flex align-items-center mb-4">
+      <div class="brand-logo">🔥</div>
+      <div>
+        <div class="brand-title">Sistema Trabajos</div>
+        <div class="brand-subtitle">Panel de Control Oficina</div>
+      </div>
+    </div>
+
+    <div class="user-card">
+      <div class="user-avatar">A</div>
+      <div class="overflow-hidden">
+        <div class="fw-semibold text-truncate" style="font-size: 0.88rem;">admin@oficina.cl</div>
+        <span class="role-badge role-admin">ADMINISTRADOR</span>
+      </div>
+    </div>
+
+    <div class="nav-section-title text-muted text-uppercase fw-bold mb-2" style="font-size: 0.7rem;">Operaciones</div>
+    <a class="nav-link-custom"><span class="me-2">📋</span> Trabajos en Terreno</a>
+    <a class="nav-link-custom"><span class="me-2">📥</span> Importar Planilla</a>
+
+    <div class="nav-section-title text-muted text-uppercase fw-bold mt-4 mb-2" style="font-size: 0.7rem;">Personal & Seguridad</div>
+    <a class="nav-link-custom active"><span class="me-2">👷</span> Cuadrillas & Personal</a>
+    <a class="nav-link-custom"><span class="me-2">👥</span> Usuarios del Sistema</a>
+    <a class="nav-link-custom"><span class="me-2">🤖</span> Auditoría IA Evidencias</a>
+  </aside>
+
+  <!-- Main Content -->
+  <main class="app-main">
+    <div class="proto-banner d-flex justify-content-between align-items-center">
+      <div>
+        <strong>💡 Prototipo Interactivo de Diseño:</strong> Visualización de la nueva relación <code>cuadrillas.lider_id</code> y asignación asistida de roles para trabajadores.
+      </div>
+      <span class="badge bg-primary">Migración 007 Aplicada ✓</span>
+    </div>
+
+    <header class="page-header">
+      <div>
+        <span class="eyebrow">CONFIGURACIÓN OPERATIVA</span>
+        <h1 class="page-title">Gestión de Cuadrillas y Personal</h1>
+      </div>
+      <div class="d-flex gap-2">
+        <button class="btn btn-outline-primary fw-semibold" onclick="abrirModalCuadrilla()">+ Nueva Cuadrilla</button>
+        <button class="btn btn-primary fw-semibold" onclick="abrirModalTrabajador()">+ Nuevo Trabajador</button>
+      </div>
+    </header>
+
+    <!-- Selector de Pestañas del Prototipo -->
+    <div class="tab-pills">
+      <button class="tab-btn active" id="btn-tab-cuadrillas" onclick="cambiarTab('cuadrillas')">Cuadrillas y Líderes</button>
+      <button class="tab-btn" id="btn-tab-trabajadores" onclick="cambiarTab('trabajadores')">Listado de Trabajadores & Roles</button>
+      <button class="tab-btn" id="btn-tab-arquitectura" onclick="cambiarTab('arquitectura')">Relación BD & ADR-0001</button>
+    </div>
+
+    <!-- TAB 1: CUADRILLAS -->
+    <div id="tab-cuadrillas">
+      <div class="row g-4" id="grid-cuadrillas">
+        <!-- Renderizado dinámico -->
+      </div>
+    </div>
+
+    <!-- TAB 2: TRABAJADORES -->
+    <div id="tab-trabajadores" style="display: none;">
+      <div class="card-custom p-4">
+        <div class="d-flex justify-content-between align-items-center mb-3">
+          <h5 class="fw-bold mb-0">Personal Registrado en Terreno</h5>
+          <span class="text-muted small">Total: <strong id="total-trabajadores-count">0</strong> técnicos</span>
+        </div>
+        <div class="table-responsive">
+          <table class="table table-hover align-middle">
+            <thead class="table-light">
+              <tr>
+                <th>ID</th>
+                <th>Nombre</th>
+                <th>RUT</th>
+                <th>Cuadrilla</th>
+                <th>Cargo / Condición</th>
+                <th>Cuenta de Acceso & Rol</th>
+                <th class="text-end">Acciones</th>
+              </tr>
+            </thead>
+            <tbody id="tabla-trabajadores-body">
+              <!-- Renderizado dinámico -->
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+
+    <!-- TAB 3: ARQUITECTURA -->
+    <div id="tab-arquitectura" style="display: none;">
+      <div class="card-custom p-4">
+        <h5 class="fw-bold text-primary mb-3">Esquema Físico Implementado (MySQL Migración 007)</h5>
+        <div class="row">
+          <div class="col-md-6">
+            <div class="p-3 bg-light rounded border mb-3">
+              <h6 class="fw-bold">Tabla <code>cuadrillas</code></h6>
+              <ul class="small mb-0">
+                <li><code>id</code> INT PRIMARY KEY</li>
+                <li><code>nombre</code> VARCHAR(100)</li>
+                <li><code>activa</code> BOOLEAN DEFAULT TRUE</li>
+                <li><strong class="text-success"><code>lider_id</code> INT NULL</strong> (FOREIGN KEY → <code>trabajadores.id</code>)</li>
+              </ul>
+            </div>
+            <div class="p-3 bg-light rounded border">
+              <h6 class="fw-bold">Tabla <code>trabajadores</code></h6>
+              <ul class="small mb-0">
+                <li><code>id</code> INT PRIMARY KEY</li>
+                <li><code>rut</code> VARCHAR(20) UNIQUE</li>
+                <li><code>nombre</code> VARCHAR(100)</li>
+                <li><code>cuadrilla_id</code> INT (FOREIGN KEY → <code>cuadrillas.id</code>)</li>
+                <li><code>activo</code> BOOLEAN DEFAULT TRUE</li>
+              </ul>
+            </div>
+          </div>
+          <div class="col-md-6">
+            <div class="p-3 bg-light rounded border h-100">
+              <h6 class="fw-bold">Tabla <code>usuarios</code> (Autenticación y Roles)</h6>
+              <ul class="small">
+                <li><code>id</code> INT PRIMARY KEY</li>
+                <li><code>nombre_usuario</code> VARCHAR(100) UNIQUE</li>
+                <li><code>password_hash</code> VARCHAR(255)</li>
+                <li><code>rol</code> ENUM('ADMIN', 'CONTADOR', 'TRABAJADOR', 'OFICINA')</li>
+                <li><strong class="text-primary"><code>trabajador_id</code> INT NULL</strong> (FOREIGN KEY → <code>trabajadores.id</code>)</li>
+              </ul>
+              <div class="alert alert-info py-2 px-3 small mt-3">
+                <strong>Garantía de Integridad:</strong> Una cuadrilla tiene exactamente 1 líder registrado por base de datos, y cada técnico tiene su acceso móvil controlado por su cuenta en <code>usuarios</code>.
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+  </main>
+
+  <!-- MODAL: CREAR/EDITAR CUADRILLA -->
+  <div class="modal fade" id="modalCuadrilla" tabindex="-1">
+    <div class="modal-dialog">
+      <div class="modal-content">
+        <div class="modal-header">
+          <h5 class="modal-title fw-bold">Gestionar Cuadrilla</h5>
+          <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+        </div>
+        <div class="modal-body">
+          <div class="mb-3">
+            <label class="form-label fw-semibold">Nombre de la Cuadrilla</label>
+            <input type="text" id="cuadrilla-nombre" class="form-control" placeholder="Ej. Cuadrilla Móvil 01 - Norte">
+          </div>
+          <div class="mb-3">
+            <label class="form-label fw-semibold">Líder a Cargo (Trabajador Responsable)</label>
+            <select id="cuadrilla-lider-select" class="form-select">
+              <option value="">-- Sin líder asignado --</option>
+            </select>
+            <small class="text-muted">Este trabajador recibirá la asignación del lote de trabajos en la app móvil.</small>
+          </div>
+        </div>
+        <div class="modal-footer">
+          <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Cancelar</button>
+          <button type="button" class="btn btn-primary" onclick="guardarCuadrilla()">Guardar Cuadrilla</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- MODAL: CREAR TRABAJADOR Y ASIGNAR ROL -->
+  <div class="modal fade" id="modalTrabajador" tabindex="-1">
+    <div class="modal-dialog">
+      <div class="modal-content">
+        <div class="modal-header">
+          <h5 class="modal-title fw-bold">Nuevo Trabajador & Asignación de Rol</h5>
+          <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+        </div>
+        <div class="modal-body">
+          <div class="row g-2 mb-3">
+            <div class="col-7">
+              <label class="form-label fw-semibold">Nombre Completo</label>
+              <input type="text" id="t-nombre" class="form-control" placeholder="Ej. Juan Pérez González">
+            </div>
+            <div class="col-5">
+              <label class="form-label fw-semibold">RUT / Identificador</label>
+              <input type="text" id="t-rut" class="form-control" placeholder="12345678-9">
+            </div>
+          </div>
+          <div class="mb-3">
+            <label class="form-label fw-semibold">Asignar a Cuadrilla</label>
+            <select id="t-cuadrilla-select" class="form-select">
+              <option value="">-- Sin cuadrilla (disponible) --</option>
+            </select>
+          </div>
+
+          <div class="border rounded p-3 bg-light mt-3">
+            <div class="form-check form-switch mb-2">
+              <input class="form-check-input" type="checkbox" id="t-check-acceso" checked onchange="toggleAccesoFields()">
+              <label class="form-check-label fw-bold" for="t-check-acceso">Habilitar cuenta de acceso y rol</label>
+            </div>
+            <div id="campos-acceso">
+              <div class="mb-2">
+                <label class="form-label small fw-semibold">Rol del Sistema</label>
+                <select id="t-rol" class="form-select form-select-sm">
+                  <option value="TRABAJADOR" selected>TRABAJADOR (Acceso a app móvil de terreno)</option>
+                  <option value="OFICINA">OFICINA (Acceso al panel de supervisión)</option>
+                  <option value="CONTADOR">CONTADOR (Solo lectura y auditoría)</option>
+                  <option value="ADMIN">ADMIN (Acceso total)</option>
+                </select>
+              </div>
+              <div class="row g-2">
+                <div class="col-6">
+                  <label class="form-label small fw-semibold">Nombre de Usuario / Correo</label>
+                  <input type="text" id="t-usuario" class="form-control form-control-sm" placeholder="usuario@empresa.cl">
+                </div>
+                <div class="col-6">
+                  <label class="form-label small fw-semibold">Contraseña Inicial</label>
+                  <input type="password" id="t-pass" class="form-control form-control-sm" value="123456">
+                </div>
+              </div>
+            </div>
+          </div>
+
+        </div>
+        <div class="modal-footer">
+          <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Cancelar</button>
+          <button type="button" class="btn btn-primary" onclick="guardarTrabajador()">Guardar Trabajador</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.2/dist/js/bootstrap.bundle.min.js"></script>
+  <script>
+    // Estado del prototipo en memoria
+    let cuadrillas = [
+      { id: 1, nombre: "Cuadrilla 01 - Santiago Centro", lider_id: 1, activa: true },
+      { id: 2, nombre: "Cuadrilla 02 - Providencia/Ñuñoa", lider_id: 3, activa: true },
+      { id: 3, nombre: "Cuadrilla 03 - Maipú Express", lider_id: null, activa: true }
+    ];
+
+    let trabajadores = [
+      { id: 1, rut: "15.421.394-2", nombre: "Carlos Morales Silva", cuadrilla_id: 1, activo: true, usuario: { rol: "TRABAJADOR", user: "cmorales" } },
+      { id: 2, rut: "16.892.112-K", nombre: "Esteban Riquelme Tapia", cuadrilla_id: 1, activo: true, usuario: { rol: "TRABAJADOR", user: "eriquelme" } },
+      { id: 3, rut: "14.230.985-7", nombre: "Rodrigo Fuentes Gómez", cuadrilla_id: 2, activo: true, usuario: { rol: "TRABAJADOR", user: "rfuentes" } },
+      { id: 4, rut: "17.102.834-3", nombre: "Matías Vargas Díaz", cuadrilla_id: 2, activo: true, usuario: null },
+      { id: 5, rut: "18.490.221-5", nombre: "Felipe Herrera Castro", cuadrilla_id: 3, activo: true, usuario: { rol: "TRABAJADOR", user: "fherrera" } }
+    ];
+
+    function renderCuadrillas() {
+      const container = document.getElementById("grid-cuadrillas");
+      container.innerHTML = "";
+
+      cuadrillas.forEach(c => {
+        const lider = trabajadores.find(t => t.id === c.lider_id);
+        const miembros = trabajadores.filter(t => t.cuadrilla_id === c.id);
+
+        const card = document.createElement("div");
+        card.className = "col-md-4";
+        card.innerHTML = `
+          <div class="card-custom p-4 h-100 d-flex flex-direction-column justify-content-between">
+            <div>
+              <div class="d-flex justify-content-between align-items-start mb-3">
+                <span class="badge bg-light text-dark border">ID #${c.id}</span>
+                <span class="badge ${c.activa ? 'bg-success-subtle text-success' : 'bg-secondary'}">
+                  ${c.activa ? '● Activa' : 'Inactiva'}
+                </span>
+              </div>
+              <h5 class="fw-bold mb-2">${c.nombre}</h5>
+              
+              <div class="p-3 rounded bg-light mb-3 border">
+                <span class="text-muted d-block small mb-1 fw-semibold">LÍDER DE CUADRILLA:</span>
+                ${lider ? `
+                  <div class="d-flex align-items-center justify-content-between">
+                    <div>
+                      <span class="leader-badge mb-1">⭐ Líder a Cargo</span>
+                      <div class="fw-bold text-dark">${lider.nombre}</div>
+                      <small class="text-muted">RUT: ${lider.rut}</small>
+                    </div>
+                  </div>
+                ` : `
+                  <span class="text-danger small fst-italic">⚠️ Sin líder asignado (requiere designar)</span>
+                `}
+              </div>
+
+              <div class="mb-3">
+                <span class="text-muted small fw-semibold">INTEGRANTES (${miembros.length}):</span>
+                <ul class="list-unstyled small mt-2 mb-0">
+                  ${miembros.map(m => `
+                    <li class="py-1 border-bottom d-flex justify-content-between align-items-center">
+                      <span>${m.nombre}</span>
+                      ${m.id === c.lider_id ? '<span class="badge bg-warning text-dark" style="font-size:0.65rem">LÍDER</span>' : '<span class="text-muted">Técnico</span>'}
+                    </li>
+                  `).join("")}
+                </ul>
+              </div>
+            </div>
+
+            <div class="pt-3 border-top mt-auto">
+              <button class="btn btn-sm btn-outline-primary w-100 fw-semibold" onclick="cambiarLider(${c.id})">
+                ⚙️ Cambiar / Asignar Líder
+              </button>
+            </div>
+          </div>
+        `;
+        container.appendChild(card);
+      });
+    }
+
+    function renderTrabajadores() {
+      const tbody = document.getElementById("tabla-trabajadores-body");
+      document.getElementById("total-trabajadores-count").textContent = trabajadores.length;
+      tbody.innerHTML = "";
+
+      trabajadores.forEach(t => {
+        const c = cuadrillas.find(cu => cu.id === t.cuadrilla_id);
+        const esLider = c && c.lider_id === t.id;
+
+        const tr = document.createElement("tr");
+        tr.innerHTML = `
+          <td><span class="badge bg-light text-dark">#${t.id}</span></td>
+          <td class="fw-semibold">${t.nombre}</td>
+          <td><code>${t.rut}</code></td>
+          <td>${c ? `<span class="fw-medium">${c.nombre}</span>` : '<span class="text-muted fst-italic">Sin asignar</span>'}</td>
+          <td>
+            ${esLider ? '<span class="leader-badge">⭐ Líder de Cuadrilla</span>' : '<span class="text-muted small">Técnico Operativo</span>'}
+          </td>
+          <td>
+            ${t.usuario ? `
+              <div>
+                <span class="role-badge role-${t.usuario.rol.toLowerCase()}">${t.usuario.rol}</span>
+                <span class="small text-muted ms-1">(${t.usuario.user})</span>
+              </div>
+            ` : `
+              <span class="badge bg-secondary-subtle text-muted">Sin cuenta asignada</span>
+            `}
+          </td>
+          <td class="text-end">
+            ${!t.usuario ? `
+              <button class="btn btn-sm btn-outline-success py-0 px-2 small" onclick="crearCuentaParaTrabajador(${t.id})">+ Dar Acceso</button>
+            ` : `
+              <button class="btn btn-sm btn-outline-secondary py-0 px-2 small" onclick="editarRol(${t.id})">Rol</button>
+            `}
+          </td>
+        `;
+        tbody.appendChild(tr);
+      });
+    }
+
+    function cambiarTab(tab) {
+      document.getElementById("tab-cuadrillas").style.display = tab === 'cuadrillas' ? 'block' : 'none';
+      document.getElementById("tab-trabajadores").style.display = tab === 'trabajadores' ? 'block' : 'none';
+      document.getElementById("tab-arquitectura").style.display = tab === 'arquitectura' ? 'block' : 'none';
+
+      document.getElementById("btn-tab-cuadrillas").className = tab === 'cuadrillas' ? 'tab-btn active' : 'tab-btn';
+      document.getElementById("btn-tab-trabajadores").className = tab === 'trabajadores' ? 'tab-btn active' : 'tab-btn';
+      document.getElementById("btn-tab-arquitectura").className = tab === 'arquitectura' ? 'tab-btn active' : 'tab-btn';
+    }
+
+    function toggleAccesoFields() {
+      const checked = document.getElementById("t-check-acceso").checked;
+      document.getElementById("campos-acceso").style.display = checked ? "block" : "none";
+    }
+
+    function abrirModalCuadrilla() {
+      const select = document.getElementById("cuadrilla-lider-select");
+      select.innerHTML = '<option value="">-- Sin líder asignado --</option>';
+      trabajadores.forEach(t => {
+        select.innerHTML += `<option value="${t.id}">${t.nombre} (${t.rut})</option>`;
+      });
+      new bootstrap.Modal(document.getElementById('modalCuadrilla')).show();
+    }
+
+    function abrirModalTrabajador() {
+      const select = document.getElementById("t-cuadrilla-select");
+      select.innerHTML = '<option value="">-- Sin cuadrilla (disponible) --</option>';
+      cuadrillas.forEach(c => {
+        select.innerHTML += `<option value="${c.id}">${c.nombre}</option>`;
+      });
+      new bootstrap.Modal(document.getElementById('modalTrabajador')).show();
+    }
+
+    function guardarCuadrilla() {
+      const nombre = document.getElementById("cuadrilla-nombre").value;
+      const liderId = document.getElementById("cuadrilla-lider-select").value;
+      if (!nombre) return alert("Por favor escribe un nombre");
+
+      cuadrillas.push({
+        id: cuadrillas.length + 1,
+        nombre: nombre,
+        lider_id: liderId ? Number(liderId) : null,
+        activa: true
+      });
+
+      bootstrap.Modal.getInstance(document.getElementById('modalCuadrilla')).hide();
+      renderCuadrillas();
+      renderTrabajadores();
+    }
+
+    function guardarTrabajador() {
+      const nombre = document.getElementById("t-nombre").value;
+      const rut = document.getElementById("t-rut").value;
+      const cuadrillaId = document.getElementById("t-cuadrilla-select").value;
+      const darAcceso = document.getElementById("t-check-acceso").checked;
+
+      if (!nombre || !rut) return alert("Nombre y RUT son obligatorios");
+
+      const nuevoId = trabajadores.length + 1;
+      let usuario = null;
+
+      if (darAcceso) {
+        usuario = {
+          rol: document.getElementById("t-rol").value,
+          user: document.getElementById("t-usuario").value || rut.split("-")[0]
+        };
+      }
+
+      trabajadores.push({
+        id: nuevoId,
+        nombre,
+        rut,
+        cuadrilla_id: cuadrillaId ? Number(cuadrillaId) : null,
+        activo: true,
+        usuario
+      });
+
+      bootstrap.Modal.getInstance(document.getElementById('modalTrabajador')).hide();
+      renderCuadrillas();
+      renderTrabajadores();
+    }
+
+    function cambiarLider(cuadrillaId) {
+      const c = cuadrillas.find(item => item.id === cuadrillaId);
+      const nuevoLider = prompt(`Ingresa el ID del trabajador para asignar como Líder a '${c.nombre}':\n\n${trabajadores.map(t=>`#${t.id}: ${t.nombre}`).join("\n")}`, c.lider_id || "");
+      if (nuevoLider !== null) {
+        c.lider_id = nuevoLider ? Number(nuevoLider) : null;
+        renderCuadrillas();
+        renderTrabajadores();
+      }
+    }
+
+    function crearCuentaParaTrabajador(id) {
+      const t = trabajadores.find(item => item.id === id);
+      const rol = prompt(`Asignar rol para ${t.nombre} (TRABAJADOR, OFICINA, CONTADOR, ADMIN):`, "TRABAJADOR");
+      if (rol) {
+        t.usuario = {
+          rol: rol.toUpperCase(),
+          user: t.rut.replace(/[^0-9kK]/g, '').toLowerCase()
+        };
+        renderTrabajadores();
+      }
+    }
+
+    function editarRol(id) {
+      const t = trabajadores.find(item => item.id === id);
+      const nuevoRol = prompt(`Editar rol de ${t.nombre}:`, t.usuario.rol);
+      if (nuevoRol) {
+        t.usuario.rol = nuevoRol.toUpperCase();
+        renderTrabajadores();
+      }
+    }
+
+    // Inicializar vistas
+    renderCuadrillas();
+    renderTrabajadores();
+  </script>
+</body>
+</html>

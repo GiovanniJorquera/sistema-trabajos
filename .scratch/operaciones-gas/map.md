@@ -1,0 +1,38 @@
+# Mapa Wayfinder: Plataforma de Operaciones de Gas en Terreno
+
+## Destination
+
+Plataforma FSM (Field Service Management) para operaciones de gas (cortes y reposiciones) que permite a la oficina configurar cuadrillas con sus respectivos Jefes/Líderes de cuadrilla, importar la planilla diaria de la distribuidora, asignar y despachar trabajos a cuadrillas con visibilidad de su líder, monitorear la ejecución en tiempo real mediante la pantalla Apple HIG, y consolidar la rendición con evidencias para la exportación de cierre a la empresa mandante.
+
+## Notes
+
+- **Dominio:** Servicios técnicos en terreno de gas domiciliario/comercial (Contratista ↔ Distribuidora).
+- **Entidades clave:**
+  - `Cuadrilla`: Unidad operativa móvil con un `lider_id` (Jefe de Cuadrilla) y trabajadores asociados.
+  - `Trabajador`: Técnico de terreno asignado a una cuadrilla.
+  - `Trabajo`: Orden operativa identificada estrictamente por `tipo + aviso`, asignada a una Cuadrilla.
+- **Reglas fijas:** 4 prioridades de resolución (`COMPLETADO`, `FALLIDO`, `PENDIENTE`, `POR_REVISAR`).
+- **Arquitectura:**
+  - Backend: Node.js Express + MySQL (`mysql2`).
+  - Web Oficina: Angular 22 standalone con diseño Apple HIG.
+  - Móvil: Android Studio (Kotlin / Jetpack Compose).
+
+## Decisions so far
+
+<!-- El índice de decisiones cerradas: una línea por ticket resuelto con enlace -->
+
+- [Gestión de Cuadrillas con Jefe de Cuadrilla (Líder) y Miembros](issues/05-cuadrillas-lider-gestion.md): Implementada la relación de Jefe de Cuadrilla (`cuadrillas.lider_id`), endpoints CRUD de asignación de miembros/líder y visualización destacada en la tabla e inspector lateral.
+- [Asignación y Despacho de Trabajos en Web Oficina](issues/01-asignacion-despacho-ui.md): Prototipo interactivo con selector directo individual en el Inspector Lateral y 3 variantes estructurales de despacho masivo (Floating Action Dock, Inspector Lateral Masivo y Command Bar Superior) con endpoints de asignación y métricas de carga en backend.
+
+## Not yet specified
+
+- **Almacenamiento de Evidencias Fotográficas:** Estrategia técnica para comprimir y sincronizar fotografías de sellos/medidores tomadas desde Android hacia el backend (almacenamiento local en disco vs S3/Cloudflare R2).
+- **Geocodificación Automática de Direcciones:** Transformación de direcciones textuales del Excel en coordenadas lat/lng automáticas cuando la planilla no incluye coordenadas X/Y.
+- **Liquidación de Pagos a Cuadrillas:** Reglas de tarifas y cálculo de compensación por corte/reposición completado para pago quincenal/mensual a técnicos.
+
+## Out of scope
+
+- **Plantillas Dinámicas de Importación de Excel:** Se descarta en esta iteración la creación/edición de plantillas configurables de Excel; se utiliza el formato estandarizado ya probado por el importador.
+- **Gestión Avanzada de Usuarios (RBAC/Perfiles Complejos):** Se descarta para el MVP el reseteo de claves o permisos granulares complejos; la prioridad operativa es la gestión de Cuadrillas y Trabajadores de Terreno.
+- **Optimización de Rutas por IA:** Las cuadrillas conocen su comuna y ordenan su recorrido en el móvil; no se implementará motor algorítmico de rutas en esta etapa.
+- **Facturación Electrónica B2C:** El cobro es una relación B2B con la distribuidora de gas, no hacia clientes residenciales.
