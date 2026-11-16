@@ -169,10 +169,13 @@ class TrabajoRepository {
                 t.coordenada_y,
                 c.id AS cuadrilla_id,
                 c.nombre AS cuadrilla_nombre,
-                c.nombre AS nombre_cuadrilla
+                c.nombre AS nombre_cuadrilla,
+                c.lider_id AS cuadrilla_lider_id,
+                tr_lider.nombre AS cuadrilla_lider_nombre
             FROM trabajos t
             LEFT JOIN cuadrillas c ON t.cuadrilla_id = c.id
             LEFT JOIN trabajadores tr ON t.trabajador_id = tr.id
+            LEFT JOIN trabajadores tr_lider ON c.lider_id = tr_lider.id
             ${specificWhereSql}
             ORDER BY t.fecha DESC, t.hora DESC
             LIMIT ? OFFSET ?
@@ -204,6 +207,147 @@ class TrabajoRepository {
             offset,
             data: dataRows
         };
+    }
+
+    /**
+     * Asigna una cuadrilla a un trabajo individual registrando auditoría en historial_cambios.
+     */
+    async asignarCuadrilla(trabajoId, cuadrillaId, usuarioId = null) {
+        const id = Number(trabajoId);
+        const cId = cuadrillaId ? Number(cuadrillaId) : null;
+
+        if (cId !== null) {
+            const [cuadRows] = await this.pool.query("SELECT id FROM cuadrillas WHERE id = ? AND activa = 1", [cId]);
+            if (cuadRows.length === 0) {
+                const err = new Error(`Cuadrilla con ID ${cId} no encontrada o no está activa`);
+                err.status = 404;
+                throw err;
+            }
+        }
+
+        const [rows] = await this.pool.query("SELECT id, cuadrilla_id FROM trabajos WHERE id = ?", [id]);
+        if (rows.length === 0) {
+            const err = new Error(`Trabajo con ID ${id} no encontrado`);
+            err.status = 404;
+            throw err;
+        }
+
+        const previoId = rows[0].cuadrilla_id;
+        if (previoId !== cId) {
+            await this.pool.query("UPDATE trabajos SET cuadrilla_id = ? WHERE id = ?", [cId, id]);
+            await this.pool.query(
+                "INSERT INTO historial_cambios (trabajo_id, campo, valor_previo, valor_nuevo, usuario_id) VALUES (?, ?, ?, ?, ?)",
+                [id, "cuadrilla_id", previoId !== null ? String(previoId) : "SIN_ASIGNAR", cId !== null ? String(cId) : "SIN_ASIGNAR", usuarioId]
+            );
+        }
+
+        // Devolver el trabajo con los datos actualizados de cuadrilla y líder
+        const [updatedRows] = await this.pool.query(`
+            SELECT
+                t.id, t.cuenta_contrato, t.aviso, t.direccion, t.localidad, t.medidor,
+                t.fecha, t.hora, t.tipo, t.accion, t.estado_plataforma, t.estado_respuesta,
+                t.resultado, t.trabajador_id,
+                c.id AS cuadrilla_id, c.nombre AS cuadrilla_nombre,
+                c.lider_id AS cuadrilla_lider_id,
+                tr_lider.nombre AS cuadrilla_lider_nombre
+            FROM trabajos t
+            LEFT JOIN cuadrillas c ON t.cuadrilla_id = c.id
+            LEFT JOIN trabajadores tr_lider ON c.lider_id = tr_lider.id
+            WHERE t.id = ?
+        `, [id]);
+
+        return updatedRows[0];
+    }
+
+    /**
+     * Asigna una cuadrilla a un lote de trabajos de forma masiva registrando auditoría.
+     */
+    async asignarCuadrillaMasivo(trabajoIds, cuadrillaId, usuarioId = null) {
+        if (!Array.isArray(trabajoIds) || trabajoIds.length === 0) {
+            const err = new Error("Se requiere una lista de IDs de trabajos válida");
+            err.status = 400;
+            throw err;
+        }
+
+        const validIds = trabajoIds.map(Number).filter(id => Number.isSafeInteger(id) && id > 0);
+        if (validIds.length === 0) {
+            const err = new Error("No hay IDs de trabajos válidos para asignar");
+            err.status = 400;
+            throw err;
+        }
+
+        const cId = cuadrillaId ? Number(cuadrillaId) : null;
+
+        if (cId !== null) {
+            const [cuadRows] = await this.pool.query("SELECT id FROM cuadrillas WHERE id = ? AND activa = 1", [cId]);
+            if (cuadRows.length === 0) {
+                const err = new Error(`Cuadrilla con ID ${cId} no encontrada o no está activa`);
+                err.status = 404;
+                throw err;
+            }
+        }
+
+        // Consultar valores previos para historial
+        const placeholders = validIds.map(() => "?").join(",");
+        const [prevRows] = await this.pool.query(
+            `SELECT id, cuadrilla_id FROM trabajos WHERE id IN (${placeholders})`,
+            validIds
+        );
+
+        // Actualizar trabajos
+        await this.pool.query(
+            `UPDATE trabajos SET cuadrilla_id = ? WHERE id IN (${placeholders})`,
+            [cId, ...validIds]
+        );
+
+        // Registrar cambios en historial
+        const historialInserts = prevRows
+            .filter(r => r.cuadrilla_id !== cId)
+            .map(r => [
+                r.id,
+                "cuadrilla_id",
+                r.cuadrilla_id !== null ? String(r.cuadrilla_id) : "SIN_ASIGNAR",
+                cId !== null ? String(cId) : "SIN_ASIGNAR",
+                usuarioId
+            ]);
+
+        if (historialInserts.length > 0) {
+            await this.pool.query(
+                "INSERT INTO historial_cambios (trabajo_id, campo, valor_previo, valor_nuevo, usuario_id) VALUES ?",
+                [historialInserts]
+            );
+        }
+
+        return {
+            total_actualizados: validIds.length,
+            cuadrilla_id: cId
+        };
+    }
+
+    /**
+     * Obtiene el listado de cuadrillas activas junto con su carga actual de trabajo
+     * (trabajos pendientes y total asignados) y datos de su líder.
+     */
+    async obtenerCargaCuadrillas() {
+        const [rows] = await this.pool.query(`
+            SELECT
+                c.id,
+                c.nombre,
+                c.activa,
+                c.lider_id,
+                tr_lider.nombre AS lider_nombre,
+                COUNT(DISTINCT tr.id) AS total_trabajadores,
+                COUNT(DISTINCT CASE WHEN t.resultado IN ('PENDIENTE', 'POR_REVISAR') THEN t.id END) AS trabajos_pendientes,
+                COUNT(DISTINCT t.id) AS total_trabajos_asignados
+            FROM cuadrillas c
+            LEFT JOIN trabajadores tr_lider ON c.lider_id = tr_lider.id
+            LEFT JOIN trabajadores tr ON tr.cuadrilla_id = c.id AND tr.activo = TRUE
+            LEFT JOIN trabajos t ON t.cuadrilla_id = c.id
+            WHERE c.activa = TRUE
+            GROUP BY c.id, c.nombre, c.activa, c.lider_id, tr_lider.nombre
+            ORDER BY c.nombre ASC
+        `);
+        return rows;
     }
 }
 

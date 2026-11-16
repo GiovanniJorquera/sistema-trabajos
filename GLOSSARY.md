@@ -35,3 +35,15 @@ _Avoid_: Auditor, revisor de cuentas
 **Trabajador**:
 Técnico de terreno vinculado a una cuadrilla que interactúa primariamente a través de la aplicación móvil para ejecutar trabajos.
 _Avoid_: Operario, técnico, chofer
+
+**Líder de Cuadrilla**:
+Trabajador designado formalmente a cargo de una cuadrilla con responsabilidad sobre la ejecución y reporte de los trabajos asignados.
+_Avoid_: Jefe de grupo, capataz, supervisor
+
+**Evidencia**:
+Fotografía capturada en terreno a través de la aplicación móvil que respalda el resultado ejecutado en un trabajo (lectura de medidor, sello de corte o fachada).
+_Avoid_: Foto, comprobante, archivo adjunto
+
+**Auditoría IA**:
+Evaluación automatizada de evidencias mediante modelos de visión y OCR para certificar la veracidad técnica antes de la consolidación de un trabajo.
+_Avoid_: Revisión manual, inspección visual humana

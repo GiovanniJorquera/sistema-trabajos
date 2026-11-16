@@ -50,6 +50,34 @@ router.post(
     }
 );
 
+// PUT: actualizar una cuadrilla (nombre, lider_id, activa)
+router.put(
+    "/cuadrillas/:id",
+    verificarToken,
+    permitirRoles("ADMIN"),
+    async (req, res, next) => {
+        try {
+            const actualizada = await personalRepository.actualizarCuadrilla(
+                req.params.id,
+                req.body
+            );
+            res.json({
+                success: true,
+                message: "Cuadrilla actualizada correctamente",
+                data: actualizada
+            });
+        } catch (error) {
+            if (error.status) {
+                return res.status(error.status).json({
+                    success: false,
+                    message: error.message
+                });
+            }
+            next(error);
+        }
+    }
+);
+
 // ======================================
 // TRABAJADORES
 // ======================================
@@ -67,6 +95,35 @@ router.get("/trabajadores", verificarToken, async (_req, res, next) => {
         next(error);
     }
 });
+
+// PUT: asignar o cambiar trabajador de cuadrilla
+router.put(
+    "/trabajadores/:id/cuadrilla",
+    verificarToken,
+    permitirRoles("ADMIN"),
+    async (req, res, next) => {
+        try {
+            const { cuadrilla_id } = req.body;
+            const resultado = await personalRepository.asignarTrabajadorCuadrilla(
+                req.params.id,
+                cuadrilla_id
+            );
+            res.json({
+                success: true,
+                message: "Cuadrilla del trabajador actualizada",
+                data: resultado
+            });
+        } catch (error) {
+            if (error.status) {
+                return res.status(error.status).json({
+                    success: false,
+                    message: error.message
+                });
+            }
+            next(error);
+        }
+    }
+);
 
 // POST: crear un trabajador
 router.post(

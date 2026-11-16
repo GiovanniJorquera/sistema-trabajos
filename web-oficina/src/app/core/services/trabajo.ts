@@ -15,6 +15,17 @@ export interface FiltrosTrabajos {
   offset?: number;
 }
 
+export interface CuadrillaCarga {
+  id: number;
+  nombre: string;
+  activa: boolean;
+  lider_id: number | null;
+  lider_nombre: string | null;
+  total_trabajadores: number;
+  trabajos_pendientes: number;
+  total_trabajos_asignados: number;
+}
+
 export interface RespuestaTrabajos {
   success: boolean;
   total: number;
@@ -46,5 +57,22 @@ export class TrabajoService {
     if (filtros.offset !== undefined) params = params.set('offset', filtros.offset);
 
     return this.http.get<RespuestaTrabajos>(this.apiUrl, { params });
+  }
+
+  obtenerCargaCuadrillas(): Observable<{ success: boolean; total: number; data: CuadrillaCarga[] }> {
+    return this.http.get<{ success: boolean; total: number; data: CuadrillaCarga[] }>(`${this.apiUrl}/cuadrillas-carga`);
+  }
+
+  asignarCuadrilla(trabajoId: number, cuadrillaId: number | null): Observable<{ success: boolean; message: string; data: any }> {
+    return this.http.put<{ success: boolean; message: string; data: any }>(`${this.apiUrl}/${trabajoId}/cuadrilla`, {
+      cuadrilla_id: cuadrillaId
+    });
+  }
+
+  asignarCuadrillaMasivo(trabajoIds: number[], cuadrillaId: number | null): Observable<{ success: boolean; message: string; data: any }> {
+    return this.http.post<{ success: boolean; message: string; data: any }>(`${this.apiUrl}/asignar-masivo`, {
+      trabajo_ids: trabajoIds,
+      cuadrilla_id: cuadrillaId
+    });
   }
 }
