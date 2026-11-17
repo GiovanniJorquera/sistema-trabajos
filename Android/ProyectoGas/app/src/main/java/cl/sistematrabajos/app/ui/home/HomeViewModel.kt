@@ -48,6 +48,15 @@ class HomeViewModel(
             when (val result = trabajosRepository.getTrabajos()) {
                 is NetworkResult.Success -> {
                     _trabajosPendientes.value = result.data
+                    val primeraCuadrilla = result.data.firstOrNull { !it.nombreCuadrilla.isNullOrBlank() }?.nombreCuadrilla
+                        ?: result.data.firstOrNull { it.cuadrillaId != null }?.let { t ->
+                            if (t.cuadrillaId == 1) "Cuadrilla 1 (Jose Basualto)"
+                            else if (t.cuadrillaId == 2) "Cuadrilla 2 (Maria Pezo)"
+                            else "Cuadrilla #${t.cuadrillaId}"
+                        }
+                    if (primeraCuadrilla != null) {
+                        launch { authRepository.updateCuadrillaNombre(primeraCuadrilla) }
+                    }
                 }
                 is NetworkResult.Error -> {
                     _errorMessage.value = result.message

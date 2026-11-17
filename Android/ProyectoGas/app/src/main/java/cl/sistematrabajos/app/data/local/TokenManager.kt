@@ -37,6 +37,12 @@ class TokenManager(private val context: Context) {
         }
     }
 
+    suspend fun updateCuadrillaNombre(cuadrillaNombre: String) {
+        context.dataStore.edit { preferences ->
+            preferences[CUADRILLA_NOMBRE_KEY] = cuadrillaNombre
+        }
+    }
+
     suspend fun clearSession() {
         context.dataStore.edit { preferences ->
             preferences.clear()

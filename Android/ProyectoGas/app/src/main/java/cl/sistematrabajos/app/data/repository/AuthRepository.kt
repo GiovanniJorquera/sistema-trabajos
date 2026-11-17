@@ -20,10 +20,18 @@ class AuthRepository(
             if (response.isSuccessful) {
                 val body = response.body()
                 if (body != null && body.success && body.token != null && body.usuario != null) {
+                    val nombreCuadrillaFinal = when {
+                        !body.usuario.nombreCuadrilla.isNullOrBlank() -> body.usuario.nombreCuadrilla
+                        body.usuario.cuadrillaId == 1 -> "Cuadrilla 1 (Jose Basualto)"
+                        body.usuario.cuadrillaId == 2 -> "Cuadrilla 2 (Maria Pezo)"
+                        body.usuario.cuadrillaId != null -> "Cuadrilla #${body.usuario.cuadrillaId}"
+                        else -> "Sin cuadrilla"
+                    }
+
                     tokenManager.saveSession(
                         token = body.token,
                         usuarioNombre = body.usuario.nombre,
-                        cuadrillaNombre = body.usuario.nombreCuadrilla ?: "Sin cuadrilla"
+                        cuadrillaNombre = nombreCuadrillaFinal
                     )
                     NetworkResult.Success(true)
                 } else {
@@ -38,6 +46,10 @@ class AuthRepository(
         } catch (e: Exception) {
             NetworkResult.NetworkError
         }
+    }
+
+    suspend fun updateCuadrillaNombre(nombre: String) {
+        tokenManager.updateCuadrillaNombre(nombre)
     }
 
     suspend fun logout() {
