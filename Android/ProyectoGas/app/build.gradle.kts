@@ -67,6 +67,9 @@ dependencies {
     // Sincronización en Background (WorkManager)
     implementation("androidx.work:work-runtime-ktx:2.9.0")
 
+    // Visión On-Device Offline (Google ML Kit Bundled Latin)
+    implementation("com.google.mlkit:text-recognition:16.0.1")
+
     // Tests
     testImplementation(libs.junit)
     androidTestImplementation(libs.androidx.junit)

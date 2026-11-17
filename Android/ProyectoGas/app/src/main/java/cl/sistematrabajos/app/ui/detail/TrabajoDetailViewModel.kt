@@ -8,6 +8,9 @@ import cl.sistematrabajos.app.data.local.entity.MotivoFalloEntity
 import cl.sistematrabajos.app.data.local.entity.TrabajoEntity
 import cl.sistematrabajos.app.data.repository.TrabajosRepository
 import cl.sistematrabajos.app.util.ImageCompressor
+import cl.sistematrabajos.app.util.LocationHelper
+import cl.sistematrabajos.app.util.MeterOcrExtractor
+import cl.sistematrabajos.app.util.OcrExtractionResult
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -52,6 +55,18 @@ class TrabajoDetailViewModel(
 
     private val _guardadoExitoso = MutableStateFlow(false)
     val guardadoExitoso: StateFlow<Boolean> = _guardadoExitoso.asStateFlow()
+
+    private val _coordenadasCapturadas = MutableStateFlow<Pair<Double, Double>?>(null)
+    val coordenadasCapturadas: StateFlow<Pair<Double, Double>?> = _coordenadasCapturadas.asStateFlow()
+
+    private val _gpsAdvertencia = MutableStateFlow<String?>(null)
+    val gpsAdvertencia: StateFlow<String?> = _gpsAdvertencia.asStateFlow()
+
+    private val _ocrProcesando = MutableStateFlow(false)
+    val ocrProcesando: StateFlow<Boolean> = _ocrProcesando.asStateFlow()
+
+    private val _ocrSugerencia = MutableStateFlow<OcrExtractionResult?>(null)
+    val ocrSugerencia: StateFlow<OcrExtractionResult?> = _ocrSugerencia.asStateFlow()
 
     private val _errorMessage = MutableStateFlow<String?>(null)
     val errorMessage: StateFlow<String?> = _errorMessage.asStateFlow()
@@ -110,6 +125,65 @@ class TrabajoDetailViewModel(
 
     fun setFotoUri(uri: Uri?) {
         _fotoUri.value = uri
+        _ocrSugerencia.value = null
+    }
+
+    fun removerFoto() {
+        _fotoUri.value = null
+        _ocrSugerencia.value = null
+    }
+
+    fun ejecutarOcrEnFoto(context: Context) {
+        val uri = _fotoUri.value ?: return
+        viewModelScope.launch {
+            _ocrProcesando.value = true
+            try {
+                val resultado = MeterOcrExtractor.extraerDatosDesdeImagen(context, uri)
+                _ocrSugerencia.value = resultado
+
+                // Pre-llenar campos automáticamente si estaban en blanco
+                if (_lecturaMedidor.value.isBlank() && resultado.posiblesLecturas.isNotEmpty()) {
+                    _lecturaMedidor.value = resultado.posiblesLecturas.first()
+                }
+                if (_numeroSello.value.isBlank() && resultado.posiblesSellos.isNotEmpty()) {
+                    _numeroSello.value = resultado.posiblesSellos.first()
+                }
+            } catch (e: Exception) {
+                _errorMessage.value = "Error en OCR offline: ${e.message}"
+            } finally {
+                _ocrProcesando.value = false
+            }
+        }
+    }
+
+    fun aplicarLecturaOcr(valor: String) {
+        _lecturaMedidor.value = valor
+    }
+
+    fun aplicarSelloOcr(valor: String) {
+        _numeroSello.value = valor
+    }
+
+    fun setErrorMessage(mensaje: String?) {
+        _errorMessage.value = mensaje
+    }
+
+    fun actualizarUbicacion(context: Context) {
+        viewModelScope.launch {
+            if (!LocationHelper.tienePermisoUbicacion(context)) {
+                _gpsAdvertencia.value = "Permiso de ubicación pendiente."
+                return@launch
+            }
+            if (!LocationHelper.isGpsHabilitado(context)) {
+                _gpsAdvertencia.value = "El GPS del dispositivo está desactivado."
+                return@launch
+            }
+            val coords = LocationHelper.obtenerCoordenadasActuales(context)
+            if (coords != null) {
+                _coordenadasCapturadas.value = coords
+                _gpsAdvertencia.value = null
+            }
+        }
     }
 
     fun guardarResolucion(context: Context) {
@@ -139,6 +213,18 @@ class TrabajoDetailViewModel(
             _errorMessage.value = null
 
             try {
+                // Captura / verificación de coordenadas GPS en terreno
+                var coords = _coordenadasCapturadas.value
+                if (coords == null && LocationHelper.tienePermisoUbicacion(context)) {
+                    coords = LocationHelper.obtenerCoordenadasActuales(context)
+                    if (coords != null) {
+                        _coordenadasCapturadas.value = coords
+                    }
+                }
+
+                val latFinal = coords?.first ?: t.coordenadaY?.toDoubleOrNull()
+                val lngFinal = coords?.second ?: t.coordenadaX?.toDoubleOrNull()
+
                 var archivoComprimido: File? = null
                 val uri = _fotoUri.value
                 if (uri != null) {
@@ -157,8 +243,8 @@ class TrabajoDetailViewModel(
                     observacionFallo = _observacionFallo.value.ifBlank { null },
                     archivoFoto = archivoComprimido,
                     tipoEvidencia = tipoEvidencia,
-                    latitud = t.coordenadaY?.toDoubleOrNull(),
-                    longitud = t.coordenadaX?.toDoubleOrNull()
+                    latitud = latFinal,
+                    longitud = lngFinal
                 )
 
                 if (exito) {

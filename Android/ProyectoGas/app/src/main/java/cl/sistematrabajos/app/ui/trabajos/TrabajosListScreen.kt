@@ -8,8 +8,10 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import cl.sistematrabajos.app.model.Trabajo
+import cl.sistematrabajos.app.util.NavigationHelper
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -113,6 +115,7 @@ fun TrabajosListScreen(
 
 @Composable
 fun TrabajoItemCard(trabajo: Trabajo, onClick: () -> Unit) {
+    val context = LocalContext.current
     Card(
         modifier = Modifier
             .fillMaxWidth()
@@ -122,11 +125,12 @@ fun TrabajoItemCard(trabajo: Trabajo, onClick: () -> Unit) {
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(4.dp)
+            verticalArrangement = Arrangement.spacedBy(6.dp)
         ) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
             ) {
                 Text(text = "Aviso: ${trabajo.aviso}", style = MaterialTheme.typography.titleMedium)
                 Badge {
@@ -135,7 +139,31 @@ fun TrabajoItemCard(trabajo: Trabajo, onClick: () -> Unit) {
             }
             Text(text = "Cuenta Contrato: ${trabajo.cuentaContrato}", style = MaterialTheme.typography.bodyMedium)
             if (!trabajo.direccion.isNullOrBlank()) {
-                Text(text = "Dirección: ${trabajo.direccion}", style = MaterialTheme.typography.bodySmall)
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        text = "Dirección: ${trabajo.direccion}",
+                        style = MaterialTheme.typography.bodySmall,
+                        modifier = Modifier.weight(1f)
+                    )
+                    IconButton(
+                        onClick = {
+                            NavigationHelper.abrirNavegacion(
+                                context = context,
+                                direccion = trabajo.direccion,
+                                localidad = trabajo.localidad,
+                                lat = trabajo.coordenadaY?.toDoubleOrNull(),
+                                lng = trabajo.coordenadaX?.toDoubleOrNull()
+                            )
+                        },
+                        modifier = Modifier.size(32.dp)
+                    ) {
+                        Text("🧭", style = MaterialTheme.typography.titleSmall)
+                    }
+                }
             }
             Text(text = "Fecha: ${trabajo.fecha} ${trabajo.hora ?: ""}", style = MaterialTheme.typography.bodySmall)
             if (!trabajo.accion.isNullOrBlank()) {
