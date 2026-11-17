@@ -20,10 +20,15 @@ fun HomeScreen(
     val isLoading by viewModel.isLoading.collectAsState()
     val errorMessage by viewModel.errorMessage.collectAsState()
 
-    val cantidadPendientes = trabajos.size
+    val cantidadPendientes = trabajos.count {
+        it.resultado.isNullOrBlank() ||
+            it.resultado.equals("PENDIENTE", ignoreCase = true) ||
+            it.resultado.equals("POR_REVISAR", ignoreCase = true)
+    }
+    val cantidadPorSincronizar = trabajos.count { it.estadoSync == "PENDIENTE_SYNC" }
     val cortesCount = trabajos.count { it.tipo.uppercase() == "CORTE" }
     val reposicionesCount = trabajos.count { it.tipo.uppercase() == "REPOSICION" || it.tipo.uppercase() == "REPOSICIÓN" }
-    val fallidasCount = trabajos.count { it.estadoRespuesta?.uppercase() == "FALLIDA" }
+    val fallidasCount = trabajos.count { it.resultado.equals("FALLIDO", ignoreCase = true) }
 
     Scaffold(
         topBar = {
@@ -73,6 +78,12 @@ fun HomeScreen(
                     Column {
                         Text(text = "Trabajos Asignados", style = MaterialTheme.typography.titleMedium)
                         Text(text = "$cantidadPendientes pendientes", style = MaterialTheme.typography.headlineMedium)
+                        if (cantidadPorSincronizar > 0) {
+                            Text(
+                                "$cantidadPorSincronizar por sincronizar",
+                                style = MaterialTheme.typography.bodySmall
+                            )
+                        }
                     }
                     Button(onClick = { viewModel.cargarResumen() }) {
                         Text(if (isLoading) "Actualizando..." else "Actualizar")

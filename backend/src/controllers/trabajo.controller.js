@@ -1,5 +1,6 @@
 const trabajoRepository = require("../repositories/trabajo.repository");
 const excelService = require("../services/excel.service");
+const trabajoSyncService = require("../services/trabajo-sync.service");
 
 /**
  * Endpoint unificado para listar trabajos de manera paginada.
@@ -181,12 +182,84 @@ const exportarCierre = async (req, res) => {
   }
 };
 
+const obtenerMotivosFallo = async (req, res) => {
+  try {
+    const data = await trabajoSyncService.listarMotivosFallo(req.query.ambito);
+    return res.json({
+      success: true,
+      total: data.length,
+      data
+    });
+  } catch (error) {
+    if (error.status === 400) {
+      return res.status(400).json({ success: false, message: error.message });
+    }
+    console.error("Error al consultar motivos de fallo:", error);
+    return res.status(500).json({
+      success: false,
+      message: "Error al consultar los motivos de fallo"
+    });
+  }
+};
+
+const obtenerMisAsignaciones = async (req, res) => {
+  try {
+    const data = await trabajoSyncService.listarMisAsignaciones(
+      req.usuario,
+      req.query.incluir_ejecutados
+    );
+    return res.json({
+      success: true,
+      total: data.length,
+      data
+    });
+  } catch (error) {
+    if (error.status === 400 || error.status === 403) {
+      return res.status(error.status).json({ success: false, message: error.message });
+    }
+    console.error("Error al consultar asignaciones del usuario:", error);
+    return res.status(500).json({
+      success: false,
+      message: "Error al consultar las asignaciones"
+    });
+  }
+};
+
+const sincronizarTrabajosBatch = async (req, res) => {
+  try {
+    const resultado = await trabajoSyncService.sincronizarBatch(
+      req.usuario,
+      req.body?.resultados,
+      req.ip
+    );
+    return res.json({
+      success: true,
+      ...resultado
+    });
+  } catch (error) {
+    if ([400, 403, 404].includes(error.status)) {
+      return res.status(error.status).json({
+        success: false,
+        message: error.message
+      });
+    }
+    console.error("Error al sincronizar trabajos desde móvil:", error);
+    return res.status(500).json({
+      success: false,
+      message: "Error al sincronizar los trabajos"
+    });
+  }
+};
+
 module.exports = {
   obtenerTrabajos,
   asignarCuadrilla,
   asignarCuadrillaMasivo,
   obtenerCargaCuadrillas,
   exportarCierre,
+  obtenerMotivosFallo,
+  obtenerMisAsignaciones,
+  sincronizarTrabajosBatch,
   // Alias de compatibilidad hacia atrás si algún script lo referenciaba
   obtenerTrabajadoresTrabajos: obtenerTrabajos
 };

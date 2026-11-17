@@ -22,6 +22,7 @@ class AuthRepository(
                 if (body != null && body.success && body.token != null && body.usuario != null) {
                     tokenManager.saveSession(
                         token = body.token,
+                        usuarioId = body.usuario.id,
                         usuarioNombre = body.usuario.nombre,
                         cuadrillaNombre = body.usuario.nombreCuadrilla ?: "Sin cuadrilla"
                     )

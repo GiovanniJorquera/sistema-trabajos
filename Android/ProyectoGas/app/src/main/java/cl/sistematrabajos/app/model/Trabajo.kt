@@ -6,7 +6,7 @@ data class Trabajo(
     @SerializedName("id") val id: Int,
     @SerializedName("cuenta_contrato") val cuentaContrato: String,
     @SerializedName("aviso") val aviso: String,
-    @SerializedName("fecha") val fecha: String,
+    @SerializedName("fecha") val fecha: String?,
     @SerializedName("hora") val hora: String?,
     @SerializedName("tipo") val tipo: String, // CORTE o REPOSICION
     @SerializedName("accion") val accion: String?,
@@ -19,7 +19,12 @@ data class Trabajo(
     @SerializedName("localidad") val localidad: String? = null,
     @SerializedName("medidor") val medidor: String? = null,
     @SerializedName("coordenada_x") val coordenadaX: String? = null,
-    @SerializedName("coordenada_y") val coordenadaY: String? = null
+    @SerializedName("coordenada_y") val coordenadaY: String? = null,
+    @SerializedName("motivo_fallo_id") val motivoFalloId: Int? = null,
+    @SerializedName("observacion_fallo") val observacionFallo: String? = null,
+    @SerializedName("lectura_medidor") val lecturaMedidor: String? = null,
+    @SerializedName("numero_sello") val numeroSello: String? = null,
+    @SerializedName("estado_sync") val estadoSync: String = "SINCRONIZADO"
 )
 
 data class TrabajosResponse(

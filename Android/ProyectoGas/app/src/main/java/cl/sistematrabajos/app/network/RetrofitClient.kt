@@ -40,6 +40,7 @@ object RetrofitClient {
         }
 
         val loggingInterceptor = HttpLoggingInterceptor().apply {
+            redactHeader("Authorization")
             level = HttpLoggingInterceptor.Level.BODY
         }
 
@@ -53,7 +54,7 @@ object RetrofitClient {
         return Retrofit.Builder()
             .baseUrl(BASE_URL)
             .client(client)
-            .addConverterFactory(GsonConverterFactory.create())
+            .addConverterFactory(GsonConverterFactory.create(ApiGson.create()))
             .build()
             .create(ApiService::class.java)
     }

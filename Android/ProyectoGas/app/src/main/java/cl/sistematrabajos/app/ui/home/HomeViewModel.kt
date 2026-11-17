@@ -9,6 +9,7 @@ import cl.sistematrabajos.app.network.NetworkResult
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.launch
 import java.text.SimpleDateFormat
 import java.util.Date
@@ -33,11 +34,16 @@ class HomeViewModel(
 
     val fechaActual: String
         get() {
-            val sdf = SimpleDateFormat("EEEE, dd 'de' MMMM 'de' yyyy", Locale("es"))
+            val sdf = SimpleDateFormat("EEEE, dd 'de' MMMM 'de' yyyy", Locale.forLanguageTag("es"))
             return sdf.format(Date())
         }
 
     init {
+        viewModelScope.launch {
+            trabajosRepository.observarTrabajos().collect { trabajos ->
+                _trabajosPendientes.value = trabajos
+            }
+        }
         cargarResumen()
     }
 
@@ -45,20 +51,13 @@ class HomeViewModel(
         viewModelScope.launch {
             _isLoading.value = true
             _errorMessage.value = null
-            when (val result = trabajosRepository.getTrabajos()) {
-                is NetworkResult.Success -> {
-                    _trabajosPendientes.value = result.data
-                }
-                is NetworkResult.Error -> {
-                    _errorMessage.value = result.message
-                }
-                is NetworkResult.NetworkError -> {
-                    _errorMessage.value = "Error de conexión al cargar trabajos"
-                }
-                is NetworkResult.Unauthorized -> {
-                    authRepository.logout()
-                }
-                else -> {}
+            when (val result = trabajosRepository.actualizarDesdeServidor()) {
+                is NetworkResult.Success -> Unit
+                is NetworkResult.Error -> _errorMessage.value = result.message
+                is NetworkResult.NetworkError -> _errorMessage.value =
+                    "Sin conexión. Se muestran los trabajos guardados en el dispositivo."
+                is NetworkResult.Unauthorized -> authRepository.logout()
+                else -> Unit
             }
             _isLoading.value = false
         }

@@ -5,12 +5,18 @@ const {
   asignarCuadrilla,
   asignarCuadrillaMasivo,
   obtenerCargaCuadrillas,
-  exportarCierre
+  exportarCierre,
+  obtenerMotivosFallo,
+  obtenerMisAsignaciones,
+  sincronizarTrabajosBatch
 } = require("../controllers/trabajo.controller");
 
 const router = express.Router();
 
 router.get("/exportar-cierre", verificarToken, permitirRoles("ADMIN", "OFICINA", "CONTADOR"), exportarCierre);
+router.get("/motivos-fallo", verificarToken, obtenerMotivosFallo);
+router.get("/mis-asignaciones", verificarToken, obtenerMisAsignaciones);
+router.post("/sincronizar-batch", verificarToken, sincronizarTrabajosBatch);
 router.get("/", verificarToken, obtenerTrabajos);
 router.get("/cuadrillas-carga", verificarToken, obtenerCargaCuadrillas);
 router.put("/:id/cuadrilla", verificarToken, permitirRoles("ADMIN", "OFICINA", "CONTADOR"), asignarCuadrilla);

@@ -134,8 +134,7 @@ Filtros disponibles:
 Reglas de acceso:
 
 - `TRABAJADOR`: solo consulta trabajos de su `trabajador_id`.
-- `OFICINA`: acceso temporalmente bloqueado hasta implementar sus permisos.
-- `ADMIN`: puede consultar globalmente o filtrar por cuadrilla.
+- `ADMIN`, `OFICINA` y `CONTADOR`: pueden consultar trabajos globalmente y filtrar por cuadrilla.
 
 Los trabajos sin `trabajador_id` no aparecen en las consultas de usuarios
 `TRABAJADOR` hasta que sean asignados individualmente.
@@ -387,9 +386,8 @@ Las consultas `obtenerTrabajos` y `obtenerTrabajadoresTrabajos` ahora:
 
 - Filtran a `TRABAJADOR` por `t.trabajador_id`.
 - Devuelven `403` si la cuenta no tiene trabajador asociado.
-- Devuelven `403` para `OFICINA` mientras no exista su tabla de permisos.
-- Mantienen el acceso global de `ADMIN`.
-- Permiten a `ADMIN` filtrar por cuadrilla.
+- Permiten acceso global a `ADMIN`, `OFICINA` y `CONTADOR`.
+- Permiten a esos roles filtrar por cuadrilla.
 - Devuelven `400` para una vista inválida.
 - Aceptan `fecha_desde` y `fecha_hasta` de forma independiente.
 - Incluyen `trabajador_id` en los resultados.
@@ -477,3 +475,123 @@ Se verificaron la sintaxis de los módulos backend, el mapeo de columnas de dire
 #### Verificación
 
 Se validaron los casos de mapeo y compatibilidad de archivos con XLSX de prueba, la consulta de conteos con filtros y la compilación del frontend. Las pruebas específicas de notificaciones de importación pasaron (2 pruebas). El build continúa advirtiendo que el bundle inicial excede el presupuesto de 500 kB; no se verificó contra la base remota.
+
+## 14. Arquitectura, administración y despacho (15-16 nov-2026)
+
+### Backend y base de datos
+
+- Se reorganizó la API Express en rutas, controladores, repositorios y servicios. `backend/src/app.js` concentra la configuración de middleware y montaje de rutas; el servidor conserva la inicialización de la aplicación.
+- Se incorporó el ejecutor de migraciones `backend/src/database/migrator.js`, que detecta archivos ordenados en `backend/src/database/migrations/`, registra las versiones aplicadas en `schema_migrations` y permite ejecutar `npm run migrate` desde `backend/`.
+- Las migraciones incorporadas cubren el esquema base, la clave única `uk_tipo_aviso (tipo, aviso)`, el historial de cambios, la tabla de auditoría operativa, el estado activo de trabajadores, índices de consulta y la relación de líder de cuadrilla. Las migraciones `006` y `007` agregan índices para fecha, resultado, cuadrilla, trabajador, cuenta y aviso, y `lider_id` con referencia a trabajadores.
+- La ingestión se separó en `excel.service.js` (lectura, normalización, validación y clasificación) e `importador-trabajos.service.js` (resolución de personal, persistencia, historial y resumen). La resolución de lectores y cuadrillas consulta en lote; los trabajos existentes se cotejan por `tipo + aviso` y se actualizan por lotes usando esa clave única.
+- Las reimportaciones comparan campos del trabajo y agregan a `historial_cambios` los valores anterior y nuevo, asociados al `importacion_id` y al usuario. Las importaciones guardan métricas de filas válidas y rechazadas y usan transacciones; el archivo temporal se elimina al terminar tanto si la operación funciona como si falla.
+- Se creó `registrarAuditoria` para insertar eventos en `auditoria_operaciones`. La tabla y el helper están disponibles; su invocación desde operaciones específicas debe confirmarse antes de asumir que cada operación queda registrada allí.
+
+### Consulta de trabajos y compatibilidad móvil
+
+- `GET /api/trabajos` utiliza un repositorio compartido para la consulta de oficina y móvil. Mantiene filtros por vista, tipo, resultado/estado, fechas, cuadrilla y búsqueda (`busqueda` o `q`), además de paginación mediante `limit` y `offset`.
+- La paginación vigente admite de 1 a 1.000 filas, con 50 por defecto. La respuesta incluye filas, total filtrado, conteos por vista, límite y desplazamiento. Los conteos de las vistas respetan permisos y filtros comunes, pero no la vista ni la página seleccionadas.
+- `TRABAJADOR` queda limitado a sus trabajos y recibe `403` si su cuenta no está asociada a un trabajador. `ADMIN`, `OFICINA` y `CONTADOR` pueden consultar globalmente y aplicar el filtro de cuadrilla. La asignación de trabajos está limitada a `ADMIN`, `OFICINA` y `CONTADOR`.
+- Se mantuvo la forma de respuesta y los filtros que necesita el cliente móvil. El modelo Android incluye coordenadas, y sus pantallas de lista y detalle muestran la información del trabajo en modo de consulta; el detalle aclara que el registro de resultados aún no está habilitado.
+
+### Gestión de usuarios, cuadrillas y líderes
+
+- Se agregaron rutas protegidas `/api/usuarios`: `GET` para listar, `POST` para crear, `PUT /:id` para editar y cambiar contraseña, y `PATCH /:id/estado` para activar o desactivar. Solo `ADMIN` puede gestionarlas; las contraseñas se almacenan con bcrypt y la consulta de usuarios no incluye `password_hash`.
+- La API de personal permite actualizar nombre, estado activo y líder de una cuadrilla, asignar o quitar trabajadores de cuadrillas y consultar los datos de sus líderes y trabajadores activos. La API mantiene `codigo` como alias de `rut` para compatibilidad con los clientes existentes.
+- La pantalla `/usuarios` permite buscar y filtrar por rol, crear y editar cuentas, asociar una cuenta de trabajador con su ficha y activar o desactivar usuarios. La ruta y las acciones de administración quedan restringidas a `ADMIN`.
+- Para migrar una base existente con el nuevo campo de líder se debe ejecutar `npm run migrate` desde `backend/`, con la conexión MySQL configurada.
+
+### Asignación y despacho de trabajos
+
+- Se incorporaron `PUT /api/trabajos/:id/cuadrilla` para asignación individual, `POST /api/trabajos/asignar-masivo` para asignación por lote y `GET /api/trabajos/cuadrillas-carga` para consultar la carga de cuadrillas activas.
+- La asignación permite quitar la cuadrilla enviando `cuadrilla_id: null`, valida la existencia/actividad de la cuadrilla y registra en `historial_cambios` el cambio de `cuadrilla_id` con usuario y valores previo/nuevo. La asignación masiva registra los cambios por trabajo.
+- El resumen de carga por cuadrilla incluye líder, trabajadores activos, trabajos pendientes y total de trabajos asignados.
+- El panel de trabajos incorpora selección múltiple, asignación individual desde el inspector y despacho masivo desde un panel de acciones/modal. Al terminar, actualiza la lista y las métricas de cuadrilla. También presenta el líder y la carga operativa.
+
+### Interfaz, rendimiento y configuración
+
+- El listado de trabajos recibió una renovación visual siguiendo el sistema Apple Design del proyecto, con navegación lateral, búsqueda, indicadores de conteo, panel de detalle y acciones contextuales. Se corrigieron problemas de scroll y refresco visual en las interacciones del panel.
+- Se añadieron filtros de búsqueda por aviso, cuenta, dirección y cuadrilla, filtros de fecha y controles de paginación. En la versión actual el selector ofrece 25, 50 y 100 filas; el backend admite hasta 1.000 y usa 50 por defecto. Esto reemplaza la configuración de 250/500/1.000 registrada para la versión del 22-oct-2026.
+- La migración `006` agrega índices para apoyar filtros de fecha/estado, consultas por cuadrilla y trabajador y búsquedas por cuenta/aviso.
+- La URL de API para desarrollo local es `http://localhost:3000/api`; el entorno de producción continúa apuntando a `https://api-sistema-trabajos.onrender.com/api`.
+- El commit «Testeo para Vercel» no contiene cambios de archivos versionados. Por ello, no se registra aquí como una implementación de despliegue ni como confirmación de que la aplicación esté desplegada o validada en Vercel.
+
+### Pruebas incorporadas
+
+- Se agregaron pruebas de repositorio/API para los contratos de trabajos, filtros, carga de cuadrillas, asignación individual y despacho masivo.
+- Se actualizaron y ampliaron pruebas Angular de los servicios y componentes de trabajos, autenticación e importación.
+- La existencia de esas pruebas no implica que en esta actualización documental se hayan ejecutado. Tampoco se verificó aquí la aplicación de migraciones sobre una base remota ni un despliegue en Vercel.
+
+## 15. Catálogo de fallidos y exportación de cierre diario (17-nov-2026)
+
+### Migración y catálogo de motivos
+
+- Se agregó la migración `008_add_motivos_fallo_and_cierre_fields.js`. Crea `motivos_fallo`, si no existe, y siembra 10 códigos canónicos: `CASA_CERRADA`, `SIN_ACCESO`, `NO_PERMITE`, `DIRECCION_NO_EXISTE`, `PERRO_BRAVO`, `MEDIDOR_OTRA_CIA`, `YA_CORTADO`, `SIN_MEDIDOR`, `FUGA_RIESGO` y `YA_CONECTADO`, con su ámbito `CORTE`, `REPOSICION` o `AMBOS`.
+- La tabla también define `requiere_foto` y `activo`. A `trabajos` se agregan `motivo_fallo_id`, `observacion_fallo`, `lectura_medidor`, `numero_sello` y `evidencia_fotografica`.
+- Para aplicar los cambios a una base de datos se debe ejecutar `npm run migrate` desde `backend/` con las variables de conexión configuradas.
+
+### Exportación Excel de cierre
+
+- Se agregó `GET /api/trabajos/exportar-cierre`, protegido por JWT y permitido para `ADMIN`, `OFICINA` y `CONTADOR`. Acepta filtros `fecha`, `tipo`, `alcance` y `cuadrilla_id`; por defecto el alcance es `EJECUTADOS` (completados y fallidos).
+- El repositorio reúne los trabajos con datos de cuadrilla, líder y motivo. El servicio genera un `.xlsx` con hoja `CIERRE_DIARIO`, encabezados estables, anchos de columna y una fila indicativa cuando la búsqueda no encuentra registros. La respuesta se entrega como archivo descargable.
+- La planilla actualmente genera **20 columnas**: `TIPO_ORDEN`, `AVISO`, `CUENTA_CONTRATO`, `DIRECCION`, `COMUNA`, `FECHA_EJECUCION`, `HORA_EJECUCION`, `CUADRILLA`, `LIDER_CUADRILLA`, `MEDIDOR`, `LECTURA_TERRENO`, `NUMERO_SELLO`, `ESTADO_FINAL`, `ACCION_EJECUTADA`, `CODIGO_FALLO`, `DESCRIPCION_FALLO`, `OBSERVACIONES`, `LATITUD_GPS`, `LONGITUD_GPS` y `EVIDENCIA_FOTOGRAFICA`.
+- En Angular se agregó un modal para elegir fecha, tipo y alcance, revisar indicadores y descargar el Blob desde el endpoint. La descarga real está conectada al backend.
+- Se ampliaron los presupuestos de compilación de Angular: 1 MB de advertencia y 2 MB de error para el bundle inicial, y 80/120 kB para estilos de componente.
+
+### Documentación agregada
+
+- Se formalizó el catálogo en `docs/adr/0003-catalogo-motivos-trabajos-fallidos.md` y se actualizaron las especificaciones locales de motivos, cierre y contrato de sincronización móvil.
+- Se agregó `docs/research/ocr-reconocimiento-medidores-sellos.md` como investigación de alternativas OCR/visión. Es documentación de arquitectura y no una integración OCR implementada.
+
+### Revisión del alcance y puntos por resolver
+
+- La especificación del cierre habla de 19 columnas y la interfaz muestra “19 Col.”, pero la lista usada por el generador contiene 20. La prueba automatizada pasa, aunque su nombre también dice 19 y no verifica explícitamente la cantidad de encabezados. Se confirmó con la generación del archivo que salen 20; hay que acordar si el contrato correcto es 19 o 20 y alinear código, UI, prueba y especificación.
+- La vista previa muestra valores fijos para los tres motivos más frecuentes (`8`, `4` y `2`), no un cálculo consultado a la base. El total estimado también se calcula desde los conteos del listado actual y puede no coincidir con la fecha, tipo, cuadrilla o alcance elegidos para exportar.
+- El exportador mapea `FECHA_EJECUCION`/`HORA_EJECUCION` a `trabajos.fecha`/`trabajos.hora` y las columnas GPS a `coordenada_y`/`coordenada_x`. La migración no añade un timestamp de terreno ni campos GPS de cierre y no se encontró un flujo que los escriba como datos capturados durante la ejecución; no se debe asumir que sean fecha/hora o ubicación reales del cierre.
+- La migración crea y precarga el catálogo. En una implementación posterior se agregaron `GET /api/trabajos/motivos-fallo`, `GET /api/trabajos/mis-asignaciones` y `POST /api/trabajos/sincronizar-batch`; el mapeo de sinónimos en la importación Excel y la selección del catálogo desde Android siguen pendientes.
+- El endpoint de carga `POST /api/trabajos/:id/evidencias` continúa pendiente. El commit de sincronización no modifica archivos Android; Room, WorkManager, captura móvil de resultados/fotos y OCR siguen pendientes.
+- La plantilla del modal usa `[style.width.%]` para el indicador de efectividad; debe trasladarse a una clase/estilo SCSS para cumplir la regla del proyecto de no declarar estilos en línea.
+
+### Verificación
+
+- Se ejecutó `node --test tests/excel-cierre.test.js` desde `backend/`: 1 prueba aprobada.
+- Se generó un libro de cierre sin registros y se verificó que contiene 20 encabezados. No se probó la descarga con una base de datos real, ni se aplicó la migración `008` a una base remota.
+
+## 16. Endpoints de sincronización móvil y consulta de catálogo (17-nov-2026)
+
+### Rutas implementadas
+
+- `GET /api/trabajos/motivos-fallo` requiere JWT. Lista solo motivos activos y acepta `ambito=CORTE` o `ambito=REPOSICION`, incluyendo los motivos `AMBOS`; un ámbito no reconocido responde `400`.
+- `GET /api/trabajos/mis-asignaciones` requiere JWT y filtra por el `trabajador_id` o `cuadrilla_id` incluidos en el token. Por defecto devuelve trabajos `PENDIENTE` y `POR_REVISAR`; `incluir_ejecutados=true` omite ese filtro. Para un rol `TRABAJADOR` sin ninguna asociación responde `403`. Incluye los datos de trabajo, cuadrilla, líder, ubicación y campos de cierre.
+- `POST /api/trabajos/sincronizar-batch` requiere JWT. Acepta resultados `COMPLETADO` o `FALLIDO`, valida IDs duplicados, formatos, rangos de coordenadas y longitudes de texto; los motivos de fallo deben existir, estar activos y aplicar al tipo de trabajo. `ADMIN` y `OFICINA` pueden sincronizar cualquier trabajo; otros usuarios deben estar asociados al trabajo o su cuadrilla.
+- La sincronización se ejecuta en una transacción única. Actualiza los campos enviados; al registrar `FALLIDO` guarda el motivo y la observación (null si se omite), y al registrar `COMPLETADO` limpia ambos. Un fallo copia la descripción del catálogo a `accion` para mantener compatibilidad. `fecha_ejecucion` y `hora_ejecucion` se guardan en las columnas existentes `fecha` y `hora`; las coordenadas se guardan en `coordenada_x/y`. `evidencia_fotografica: null` no altera el valor existente.
+- Cada campo que efectivamente cambia genera una fila en `historial_cambios` con valores previo/nuevo y `usuario_id`. También se registra en `auditoria_operaciones` el trabajo, resultado, campos modificados y la IP de origen, dentro de la misma transacción. Repetir un resultado sin cambios no duplica el historial ni la auditoría. Una validación de pertenencia/motivo o un error de escritura dentro de la transacción revierte el lote; errores de formato se rechazan antes de abrirla.
+
+### Alcance pendiente
+
+- La carga multipart de fotografías se difirió expresamente; estos endpoints no guardan archivos. `evidencia_fotografica` es solo el indicador booleano existente y no prueba por sí mismo que una imagen esté almacenada.
+- El cliente Android y su persistencia offline se implementan en la sección 17. La importación Excel tampoco asigna aún códigos del catálogo mediante sinónimos.
+- No se añadieron columnas nuevas para un timestamp independiente de terreno; fecha y hora de ejecución sobrescriben `trabajos.fecha` y `trabajos.hora`, respectivamente.
+
+### Verificación
+
+- Se ejecutó `node --test tests/trabajo-sync.test.js`: 8 pruebas aprobadas, incluyendo filtros de catálogo/asignaciones, validación, autorización, transacción, historial y protección JWT.
+- No se ejecutó la migración `008` contra una base remota ni una sincronización real desde Android.
+
+## 17. Sincronización offline-first y cierre en Android (17-nov-2026)
+
+- Se agregaron DTOs y llamadas Retrofit para consultar el catálogo activo de motivos, las asignaciones del usuario y enviar resultados por lote. El Gson de la API admite booleanos MySQL serializados como `0/1` y booleanos JSON; el encabezado JWT se redacta de los logs.
+- Room almacena trabajos, catálogo y estado local `SINCRONIZADO`/`PENDIENTE_SYNC`. La caché se separa por ID de usuario y una descarga no reemplaza cierres pendientes. Los motivos se filtran por ámbito, incluyendo siempre `AMBOS`.
+- `SincronizarTrabajosWorker` requiere conectividad, usa el JWT de DataStore, reintenta errores de red/servidor y marca como sincronizados únicamente los IDs confirmados por el backend. La cola se agrega al guardar localmente y sobrevive a reinicios mediante WorkManager.
+- La pantalla Compose permite cerrar trabajos como `COMPLETADO` (lectura y sello) o `FALLIDO` (motivo del catálogo local y observación). El resultado se guarda primero en Room, con fecha, hora y coordenadas actuales; la ubicación solicita permiso en tiempo de ejecución.
+- Se agregaron pruebas unitarias para la conversión de booleanos del contrato y la forma del payload batch.
+
+### Alcance pendiente
+
+- La captura, compresión y carga de fotografías no se implementaron: el backend aún no tiene el endpoint multipart de evidencias, previamente diferido.
+- No se agregó una ejecución periódica cada 15 minutos; la sincronización se encola al guardar y WorkManager la ejecuta al recuperar conectividad, de acuerdo con el alcance solicitado para esta implementación.
+- No se validó la instalación en un dispositivo ni una sincronización contra el servicio remoto.
+
+### Verificación
+
+- `:app:testDebugUnitTest :app:assembleDebug`: compilación y pruebas unitarias aprobadas.

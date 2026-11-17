@@ -1,6 +1,7 @@
 plugins {
     alias(libs.plugins.android.application)
     alias(libs.plugins.kotlin.compose)
+    alias(libs.plugins.ksp)
 }
 
 android {
@@ -59,6 +60,15 @@ dependencies {
 
     // Persistencia de Token JWT (DataStore Preferences)
     implementation("androidx.datastore:datastore-preferences:1.0.0")
+
+    // Persistencia local y sincronización en segundo plano
+    implementation(libs.androidx.room.runtime)
+    implementation(libs.androidx.room.ktx)
+    ksp(libs.androidx.room.compiler)
+    implementation(libs.androidx.work.runtime.ktx)
+
+    // Captura de ubicación del dispositivo
+    implementation(libs.google.play.services.location)
 
     // Tests
     testImplementation(libs.junit)

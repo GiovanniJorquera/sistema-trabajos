@@ -87,12 +87,14 @@ fun TrabajosListScreen(
                 )
             }
 
-            if (isLoading) {
+            if (errorMessage != null) {
+                Text(text = errorMessage ?: "", color = MaterialTheme.colorScheme.error)
+            }
+
+            if (isLoading && trabajosFiltrados.isEmpty()) {
                 Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                     CircularProgressIndicator()
                 }
-            } else if (errorMessage != null) {
-                Text(text = errorMessage ?: "", color = MaterialTheme.colorScheme.error)
             } else if (trabajosFiltrados.isEmpty()) {
                 Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                     Text("No se encontraron trabajos")
@@ -142,8 +144,21 @@ fun TrabajoItemCard(trabajo: Trabajo, onClick: () -> Unit) {
                 Text(text = "Acción: ${trabajo.accion}", style = MaterialTheme.typography.bodySmall)
             }
             Text(
-                text = "Estado: ${trabajo.estadoPlataforma ?: "Pendiente"} | Cuadrilla: ${trabajo.nombreCuadrilla ?: "N/D"}",
+                text = "Resultado: ${trabajo.resultado ?: "PENDIENTE"} | Cuadrilla: ${trabajo.nombreCuadrilla ?: "N/D"}",
                 style = MaterialTheme.typography.bodySmall
+            )
+            Text(
+                text = if (trabajo.estadoSync == "PENDIENTE_SYNC") {
+                    "Pendiente de sincronización"
+                } else {
+                    "Sincronizado"
+                },
+                style = MaterialTheme.typography.labelSmall,
+                color = if (trabajo.estadoSync == "PENDIENTE_SYNC") {
+                    MaterialTheme.colorScheme.tertiary
+                } else {
+                    MaterialTheme.colorScheme.onSurfaceVariant
+                }
             )
         }
     }

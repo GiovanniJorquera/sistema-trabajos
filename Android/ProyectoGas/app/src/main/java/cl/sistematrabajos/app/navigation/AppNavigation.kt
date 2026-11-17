@@ -3,6 +3,7 @@ package cl.sistematrabajos.app.navigation
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.platform.LocalContext
 import androidx.navigation.NavType
 import androidx.navigation.compose.NavHost
@@ -10,8 +11,10 @@ import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
 import cl.sistematrabajos.app.data.local.TokenManager
+import cl.sistematrabajos.app.data.local.AppDatabase
 import cl.sistematrabajos.app.data.repository.AuthRepository
 import cl.sistematrabajos.app.data.repository.TrabajosRepository
+import cl.sistematrabajos.app.data.sync.SyncWorkScheduler
 import cl.sistematrabajos.app.network.RetrofitClient
 import cl.sistematrabajos.app.ui.detail.TrabajoDetailScreen
 import cl.sistematrabajos.app.ui.detail.TrabajoDetailViewModel
@@ -38,23 +41,35 @@ fun AppNavigation() {
     val context = LocalContext.current
     val navController = rememberNavController()
 
-    val tokenManager = TokenManager(context)
-    val apiService = RetrofitClient.create(tokenManager) {
+    val tokenManager = remember(context) { TokenManager(context) }
+    val apiService = remember(tokenManager, navController) { RetrofitClient.create(tokenManager) {
         // Callback al recibir 401 Unauthorized
         navController.navigate(Screen.Login.route) {
             popUpTo(0) { inclusive = true }
         }
-    }
+    } }
 
-    val authRepository = AuthRepository(apiService, tokenManager)
-    val trabajosRepository = TrabajosRepository(apiService)
+    val authRepository = remember(apiService, tokenManager) {
+        AuthRepository(apiService, tokenManager)
+    }
+    val database = remember(context) { AppDatabase.getInstance(context) }
+    val syncWorkScheduler = remember(context) { SyncWorkScheduler(context) }
+    val trabajosRepository = remember(apiService, database, syncWorkScheduler) {
+        TrabajosRepository(
+            apiService,
+            tokenManager,
+            database.trabajoDao(),
+            database.motivoFalloDao(),
+            syncWorkScheduler
+        )
+    }
 
     val token by tokenManager.tokenFlow.collectAsState(initial = null)
     val startDestination = if (token.isNullOrEmpty()) Screen.Login.route else Screen.Home.route
 
     NavHost(navController = navController, startDestination = startDestination) {
         composable(Screen.Login.route) {
-            val viewModel = LoginViewModel(authRepository)
+            val viewModel = remember { LoginViewModel(authRepository) }
             LoginScreen(
                 viewModel = viewModel,
                 onLoginSuccess = {
@@ -66,7 +81,7 @@ fun AppNavigation() {
         }
 
         composable(Screen.Home.route) {
-            val viewModel = HomeViewModel(authRepository, trabajosRepository)
+            val viewModel = remember { HomeViewModel(authRepository, trabajosRepository) }
             HomeScreen(
                 viewModel = viewModel,
                 onNavigateToTrabajos = { tipo ->
@@ -87,7 +102,9 @@ fun AppNavigation() {
             val tipoParam = backStackEntry.arguments?.getString("tipo")
             val tipoInicial = if (tipoParam == "ALL") null else tipoParam
 
-            val viewModel = TrabajosViewModel(authRepository, trabajosRepository)
+            val viewModel = remember(backStackEntry) {
+                TrabajosViewModel(authRepository, trabajosRepository)
+            }
             TrabajosListScreen(
                 viewModel = viewModel,
                 tipoInicial = tipoInicial,
@@ -103,7 +120,9 @@ fun AppNavigation() {
             arguments = listOf(navArgument("trabajoId") { type = NavType.IntType })
         ) { backStackEntry ->
             val trabajoId = backStackEntry.arguments?.getInt("trabajoId") ?: 0
-            val viewModel = TrabajoDetailViewModel(trabajosRepository, trabajoId)
+            val viewModel = remember(backStackEntry) {
+                TrabajoDetailViewModel(trabajosRepository, trabajoId)
+            }
             TrabajoDetailScreen(
                 viewModel = viewModel,
                 onNavigateBack = { navController.popBackStack() }
