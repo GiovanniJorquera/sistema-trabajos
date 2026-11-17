@@ -9,6 +9,7 @@ import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
+import cl.sistematrabajos.app.data.local.AppDatabase
 import cl.sistematrabajos.app.data.local.TokenManager
 import cl.sistematrabajos.app.data.repository.AuthRepository
 import cl.sistematrabajos.app.data.repository.TrabajosRepository
@@ -47,7 +48,8 @@ fun AppNavigation() {
     }
 
     val authRepository = AuthRepository(apiService, tokenManager)
-    val trabajosRepository = TrabajosRepository(apiService)
+    val database = AppDatabase.getInstance(context)
+    val trabajosRepository = TrabajosRepository(apiService, database, context)
 
     val token by tokenManager.tokenFlow.collectAsState(initial = null)
     val startDestination = if (token.isNullOrEmpty()) Screen.Login.route else Screen.Home.route

@@ -55,7 +55,7 @@ Este repositorio contiene la plataforma integral de gestión de trabajos en terr
 - **Separación Estricta de Estilos (CSS/SCSS):** Todos los estilos deben ubicarse exclusivamente en los archivos de hoja de estilo correspondientes (`.scss` o `.css`) de cada componente o globales (`styles.scss`). Queda estrictamente prohibido declarar estilos en línea (`style="..."`) o bloques `<style>` dentro de las plantillas HTML.
 - **Estilo de Código y UI (Apple Design Mandatorio):** De ahora en adelante, **todos los componentes, vistas, pantallas, modales, paneles y controles que se generen o modifiquen** deben seguir rigurosamente el modelo de la skill `apple-design` ([`.agents/skills/apple-design/SKILL.md`](.agents/skills/apple-design/SKILL.md) / [`apple-design.md`](apple-design.md)). Deben implementar la estética Apple HIG 2026 (Liquid Glass con `backdrop-filter`, tipografía SF Pro con cifras tabulares `.font-mono-sf`, tarjetas Bento, Inset Grouped lists, Dynamic Action Docks flotantes y micro-animaciones elásticas).
 
----
+--- 
 
 ## Agent skills
 

@@ -60,6 +60,13 @@ dependencies {
     // Persistencia de Token JWT (DataStore Preferences)
     implementation("androidx.datastore:datastore-preferences:1.0.0")
 
+    // Persistencia Local Offline-First (Room DB & SQLite)
+    implementation("androidx.room:room-runtime:2.6.1")
+    implementation("androidx.room:room-ktx:2.6.1")
+
+    // Sincronización en Background (WorkManager)
+    implementation("androidx.work:work-runtime-ktx:2.9.0")
+
     // Tests
     testImplementation(libs.junit)
     androidTestImplementation(libs.androidx.junit)

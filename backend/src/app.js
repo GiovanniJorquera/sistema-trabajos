@@ -7,6 +7,7 @@ const importRoutes = require("./routes/import.routes");
 const authRoutes = require("./routes/auth.routes");
 const trabajoRoutes = require("./routes/trabajo.routes");
 const usuarioRoutes = require("./routes/usuario.routes");
+const catalogoRoutes = require("./routes/catalogo.routes");
 
 const app = express();
 
@@ -26,6 +27,7 @@ app.use("/api/importaciones", importRoutes);
 app.use("/api/auth", authRoutes);
 app.use("/api/trabajos", trabajoRoutes);
 app.use("/api/usuarios", usuarioRoutes);
+app.use("/api/catalogos", catalogoRoutes);
 
 // --------------- Global error handler ---------------
 app.use((err, req, res, _next) => {

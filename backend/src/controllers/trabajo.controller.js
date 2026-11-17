@@ -181,12 +181,97 @@ const exportarCierre = async (req, res) => {
   }
 };
 
+const obtenerMisAsignaciones = async (req, res, next) => {
+  try {
+    const trabajador_id = req.usuario?.trabajador_id;
+    const cuadrilla_id = req.usuario?.cuadrilla_id || req.query.cuadrilla_id;
+    const { fecha } = req.query;
+
+    const resultado = await trabajoRepository.obtenerMisAsignaciones({
+      trabajador_id,
+      cuadrilla_id,
+      fecha
+    });
+
+    return res.json({
+      success: true,
+      ...resultado
+    });
+  } catch (error) {
+    next(error);
+  }
+};
+
+const sincronizarBatch = async (req, res, next) => {
+  try {
+    const { resultados } = req.body;
+    if (!resultados || !Array.isArray(resultados)) {
+      return res.status(400).json({
+        success: false,
+        message: "El campo 'resultados' debe ser un arreglo de resoluciones"
+      });
+    }
+
+    const resultado = await trabajoRepository.sincronizarBatch({
+      resultados,
+      usuario_id: req.usuario?.id
+    });
+
+    return res.json(resultado);
+  } catch (error) {
+    next(error);
+  }
+};
+
+const registrarEvidencia = async (req, res, next) => {
+  try {
+    const { id } = req.params;
+    const archivo = req.file;
+
+    if (!archivo) {
+      return res.status(400).json({
+        success: false,
+        message: "Debe adjuntar un archivo en el campo 'foto'"
+      });
+    }
+
+    const { tipo_evidencia, latitud, longitud, timestamp } = req.body;
+
+    const resultado = await trabajoRepository.registrarEvidencia({
+      trabajoId: id,
+      tipoEvidencia: tipo_evidencia || "OTRO",
+      archivo,
+      latitud: latitud ? Number(latitud) : null,
+      longitud: longitud ? Number(longitud) : null,
+      timestamp,
+      usuarioId: req.usuario?.id
+    });
+
+    return res.status(201).json({
+      success: true,
+      message: "Evidencia registrada correctamente",
+      ...resultado
+    });
+  } catch (error) {
+    if (error.status === 404) {
+      return res.status(404).json({
+        success: false,
+        message: error.message
+      });
+    }
+    next(error);
+  }
+};
+
 module.exports = {
   obtenerTrabajos,
   asignarCuadrilla,
   asignarCuadrillaMasivo,
   obtenerCargaCuadrillas,
   exportarCierre,
+  obtenerMisAsignaciones,
+  sincronizarBatch,
+  registrarEvidencia,
   // Alias de compatibilidad hacia atrás si algún script lo referenciaba
   obtenerTrabajadoresTrabajos: obtenerTrabajos
 };

@@ -351,6 +351,286 @@ class TrabajoRepository {
     }
 
     /**
+     * Retorna los trabajos asignados para la cuadrilla del trabajador en la fecha indicada (ADR 0002).
+     */
+    async obtenerMisAsignaciones({ trabajador_id, cuadrilla_id = null, fecha = null }) {
+        let finalCuadrillaId = cuadrilla_id;
+
+        if (!finalCuadrillaId && trabajador_id) {
+            const [tRows] = await this.pool.query(
+                "SELECT cuadrilla_id FROM trabajadores WHERE id = ? AND activo = 1",
+                [trabajador_id]
+            );
+            if (tRows.length > 0) {
+                finalCuadrillaId = tRows[0].cuadrilla_id;
+            }
+        }
+
+        if (!finalCuadrillaId) {
+            return {
+                total: 0,
+                cuadrilla: null,
+                data: []
+            };
+        }
+
+        const [cRows] = await this.pool.query(
+            "SELECT id, nombre, codigo FROM cuadrillas WHERE id = ?",
+            [finalCuadrillaId]
+        );
+        const cuadrillaInfo = cRows[0] || { id: finalCuadrillaId, nombre: `Cuadrilla #${finalCuadrillaId}` };
+
+        let query = `
+            SELECT
+                t.id,
+                t.aviso,
+                t.cuenta_contrato,
+                t.tipo,
+                t.accion,
+                t.direccion,
+                t.localidad,
+                t.medidor,
+                t.coordenada_x,
+                t.coordenada_y,
+                t.estado_plataforma,
+                t.estado_respuesta,
+                t.resultado,
+                t.fecha,
+                t.hora,
+                t.motivo_fallo_id,
+                mf.codigo AS motivo_fallo_codigo,
+                t.observacion_fallo,
+                t.lectura_medidor,
+                t.numero_sello,
+                t.evidencia_fotografica
+            FROM trabajos t
+            LEFT JOIN motivos_fallo mf ON t.motivo_fallo_id = mf.id
+            WHERE t.cuadrilla_id = ?
+        `;
+        const params = [finalCuadrillaId];
+
+        if (fecha) {
+            query += " AND (t.fecha = ? OR t.fecha LIKE CONCAT(?, '%'))";
+            params.push(fecha, fecha);
+        } else {
+            query += " AND (t.fecha = CURDATE() OR t.fecha = DATE_FORMAT(NOW(), '%Y-%m-%d') OR t.fecha = DATE_FORMAT(NOW(), '%d/%m/%Y'))";
+        }
+
+        query += " ORDER BY t.id ASC";
+
+        const [rows] = await this.pool.query(query, params);
+
+        return {
+            total: rows.length,
+            cuadrilla: cuadrillaInfo,
+            data: rows
+        };
+    }
+
+    /**
+     * Sincronización en lote de resoluciones de trabajos desde aplicativo móvil (ADR 0002 / ADR 0003).
+     */
+    async sincronizarBatch({ resultados, usuario_id = null }) {
+        if (!Array.isArray(resultados) || resultados.length === 0) {
+            return {
+                success: true,
+                procesados: [],
+                errores: []
+            };
+        }
+
+        // Validar si el usuario_id existe para integridad referencial
+        let validUserId = null;
+        if (usuario_id) {
+            const [uRows] = await this.pool.query("SELECT id FROM usuarios WHERE id = ?", [usuario_id]);
+            if (uRows.length > 0) validUserId = usuario_id;
+        }
+
+        // Cache de motivos de fallo
+        const [motivos] = await this.pool.query("SELECT id, codigo, descripcion FROM motivos_fallo");
+        const motivosPorCodigo = new Map();
+        for (const m of motivos) {
+            motivosPorCodigo.set(m.codigo.toUpperCase(), m);
+            motivosPorCodigo.set(m.descripcion.toUpperCase(), m);
+        }
+
+        const procesados = [];
+        const errores = [];
+
+        for (const item of resultados) {
+            const trabajoId = Number(item.trabajo_id);
+            if (!trabajoId) {
+                errores.push({ trabajo_id: item.trabajo_id, error: "ID de trabajo no proporcionado o inválido" });
+                continue;
+            }
+
+            const [tRows] = await this.pool.query(
+                "SELECT * FROM trabajos WHERE id = ?",
+                [trabajoId]
+            );
+
+            if (tRows.length === 0) {
+                errores.push({ trabajo_id: trabajoId, error: "Trabajo no encontrado" });
+                continue;
+            }
+
+            const actual = tRows[0];
+            const resultado = (item.resultado || "").toUpperCase();
+
+            if (resultado === "COMPLETADO") {
+                const coordY = item.latitud != null ? String(item.latitud) : actual.coordenada_y;
+                const coordX = item.longitud != null ? String(item.longitud) : actual.coordenada_x;
+                const medidor = item.lectura_medidor || actual.lectura_medidor;
+                const sello = item.numero_sello || actual.numero_sello;
+
+                await this.pool.query(`
+                    UPDATE trabajos SET
+                        resultado = 'COMPLETADO',
+                        accion = 'COMPLETADO',
+                        estado_plataforma = 'Ejecutado',
+                        estado_respuesta = 'Completado',
+                        lectura_medidor = ?,
+                        numero_sello = ?,
+                        motivo_fallo_id = NULL,
+                        observacion_fallo = NULL,
+                        coordenada_y = ?,
+                        coordenada_x = ?
+                    WHERE id = ?
+                `, [medidor, sello, coordY, coordX, trabajoId]);
+
+                // Registrar cambios en historial si varían
+                if (actual.resultado !== "COMPLETADO") {
+                    await this.pool.query(
+                        "INSERT INTO historial_cambios (trabajo_id, campo, valor_previo, valor_nuevo, usuario_id) VALUES (?, ?, ?, ?, ?)",
+                        [trabajoId, "resultado", actual.resultado, "COMPLETADO", validUserId]
+                    );
+                }
+                if (item.lectura_medidor && item.lectura_medidor !== actual.lectura_medidor) {
+                    await this.pool.query(
+                        "INSERT INTO historial_cambios (trabajo_id, campo, valor_previo, valor_nuevo, usuario_id) VALUES (?, ?, ?, ?, ?)",
+                        [trabajoId, "lectura_medidor", actual.lectura_medidor, item.lectura_medidor, validUserId]
+                    );
+                }
+                if (item.numero_sello && item.numero_sello !== actual.numero_sello) {
+                    await this.pool.query(
+                        "INSERT INTO historial_cambios (trabajo_id, campo, valor_previo, valor_nuevo, usuario_id) VALUES (?, ?, ?, ?, ?)",
+                        [trabajoId, "numero_sello", actual.numero_sello, item.numero_sello, validUserId]
+                    );
+                }
+
+                // Auditoría de operación
+                await this.pool.query(
+                    "INSERT INTO auditoria_operaciones (usuario_id, accion, entidad, entidad_id, detalles) VALUES (?, ?, ?, ?, ?)",
+                    [validUserId, "SYNC_MOVIL_COMPLETADO", "TRABAJO", String(trabajoId), JSON.stringify(item)]
+                );
+
+                procesados.push(trabajoId);
+            } else if (resultado === "FALLIDO") {
+                const motivoCodigo = (item.motivo_fallo || "").toUpperCase();
+                const motivoObj = motivosPorCodigo.get(motivoCodigo);
+                const motivoId = motivoObj ? motivoObj.id : null;
+                const motivoDesc = motivoObj ? motivoObj.descripcion : (item.motivo_fallo || "Visita Fallida");
+                const obs = item.observacion_fallo || motivoDesc;
+
+                const coordY = item.latitud != null ? String(item.latitud) : actual.coordenada_y;
+                const coordX = item.longitud != null ? String(item.longitud) : actual.coordenada_x;
+
+                await this.pool.query(`
+                    UPDATE trabajos SET
+                        resultado = 'FALLIDO',
+                        motivo_fallo_id = ?,
+                        accion = ?,
+                        observacion_fallo = ?,
+                        estado_plataforma = 'Ejecutado',
+                        estado_respuesta = 'Fallido',
+                        coordenada_y = ?,
+                        coordenada_x = ?
+                    WHERE id = ?
+                `, [motivoId, motivoDesc, obs, coordY, coordX, trabajoId]);
+
+                if (actual.resultado !== "FALLIDO") {
+                    await this.pool.query(
+                        "INSERT INTO historial_cambios (trabajo_id, campo, valor_previo, valor_nuevo, usuario_id) VALUES (?, ?, ?, ?, ?)",
+                        [trabajoId, "resultado", actual.resultado, "FALLIDO", validUserId]
+                    );
+                }
+                if (motivoDesc !== actual.accion) {
+                    await this.pool.query(
+                        "INSERT INTO historial_cambios (trabajo_id, campo, valor_previo, valor_nuevo, usuario_id) VALUES (?, ?, ?, ?, ?)",
+                        [trabajoId, "accion", actual.accion, motivoDesc, validUserId]
+                    );
+                }
+
+                await this.pool.query(
+                    "INSERT INTO auditoria_operaciones (usuario_id, accion, entidad, entidad_id, detalles) VALUES (?, ?, ?, ?, ?)",
+                    [validUserId, "SYNC_MOVIL_FALLIDO", "TRABAJO", String(trabajoId), JSON.stringify(item)]
+                );
+
+                procesados.push(trabajoId);
+            } else {
+                errores.push({ trabajo_id: trabajoId, error: `Resultado '${resultado}' no reconocido` });
+            }
+        }
+
+        return {
+            success: true,
+            procesados,
+            errores
+        };
+    }
+
+    /**
+     * Registra una evidencia fotográfica en la BD y actualiza el flag de evidencia en trabajos (ADR 0002).
+     */
+    async registrarEvidencia({ trabajoId, tipoEvidencia = "OTRO", archivo, latitud = null, longitud = null, timestamp = null, usuarioId = null }) {
+        const id = Number(trabajoId);
+        const [tRows] = await this.pool.query("SELECT id FROM trabajos WHERE id = ?", [id]);
+        if (tRows.length === 0) {
+            const err = new Error(`Trabajo con ID ${id} no encontrado`);
+            err.status = 404;
+            throw err;
+        }
+
+        let validUserId = null;
+        if (usuarioId) {
+            const [uRows] = await this.pool.query("SELECT id FROM usuarios WHERE id = ?", [usuarioId]);
+            if (uRows.length > 0) validUserId = usuarioId;
+        }
+
+        const tipoValido = ["MEDIDOR", "SELLO", "FACHADA", "IMPEDIMENTO", "OTRO"].includes(tipoEvidencia.toUpperCase())
+            ? tipoEvidencia.toUpperCase()
+            : "OTRO";
+
+        const [res] = await this.pool.query(`
+            INSERT INTO evidencias (
+                trabajo_id, tipo_evidencia, nombre_archivo, ruta_archivo,
+                mimetype, tamanio_bytes, latitud, longitud, timestamp_captura
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+        `, [
+            id,
+            tipoValido,
+            archivo.originalname || archivo.filename,
+            archivo.path || archivo.filename,
+            archivo.mimetype || "image/jpeg",
+            archivo.size || 0,
+            latitud,
+            longitud,
+            timestamp
+        ]);
+
+        await this.pool.query("UPDATE trabajos SET evidencia_fotografica = 1 WHERE id = ?", [id]);
+
+        await this.pool.query(
+            "INSERT INTO auditoria_operaciones (usuario_id, accion, entidad, entidad_id, detalles) VALUES (?, ?, ?, ?, ?)",
+            [validUserId, "SUBIR_EVIDENCIA", "TRABAJO", String(id), JSON.stringify({ evidencia_id: res.insertId, tipo: tipoValido })]
+        );
+
+        return {
+            evidencia_id: res.insertId
+        };
+    }
+
+    /**
      * Obtiene los trabajos para la generación de la planilla Excel de cierre diario.
      * Incluye datos de cuadrilla, jefe de cuadrilla y motivos de fallo normalizados.
      *
