@@ -3,6 +3,7 @@ package cl.sistematrabajos.app.util
 import android.content.Context
 import android.net.Uri
 import com.google.mlkit.vision.common.InputImage
+import com.google.mlkit.vision.text.Text
 import com.google.mlkit.vision.text.TextRecognition
 import com.google.mlkit.vision.text.latin.TextRecognizerOptions
 import kotlinx.coroutines.Dispatchers
@@ -41,7 +42,7 @@ object MeterOcrExtractor {
             return@withContext OcrExtractionResult()
         }
 
-        val visionText = suspendCancellableCoroutine { cont ->
+        val visionText = suspendCancellableCoroutine<Text?> { cont ->
             recognizer.process(inputImage)
                 .addOnSuccessListener { text ->
                     if (cont.isActive) cont.resume(text)
