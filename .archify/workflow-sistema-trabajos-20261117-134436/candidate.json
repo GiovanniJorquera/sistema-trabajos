@@ -1,0 +1,399 @@
+{
+  "schema_version": 2,
+  "diagram_type": "workflow",
+  "meta": {
+    "title": "Flujo Integral de Operaciones: Sistema Trabajos",
+    "locale": "es",
+    "output": ".archify/workflow-sistema-trabajos-20261117-134436/sistema-trabajos.html",
+    "quality_profile": "showcase",
+    "repository": {
+      "url": "https://github.com/GiovanniJorquera/sistema-trabajos.git",
+      "revision": "f92e2b4fda7ea715554086ae8e3ead6437391b58"
+    },
+    "views": [
+      {
+        "id": "ciclo_completo",
+        "label": "Ciclo Operativo Completo",
+        "focus": [
+          "upload_excel",
+          "parser_excel",
+          "panel_despacho",
+          "app_sync_ruta",
+          "resolucion_orden",
+          "reporte_cierre"
+        ],
+        "note": "Trayectoria completa de extremo a extremo: desde la ingesta de la planilla hasta la liquidación diaria."
+      },
+      {
+        "id": "ingesta_asignacion",
+        "label": "Ingesta y Despacho",
+        "focus": [
+          "upload_excel",
+          "parser_excel",
+          "detector_cambios",
+          "db_trabajos_pendientes",
+          "panel_despacho"
+        ],
+        "note": "Carga de archivos Excel, validación de par único, deduplicación y asignación de cuadrillas."
+      },
+      {
+        "id": "campo_cierre",
+        "label": "Campo y Cierre",
+        "focus": [
+          "app_sync_ruta",
+          "ejecucion_campo",
+          "resolucion_orden",
+          "api_cierre_batch",
+          "db_evidencias_audit"
+        ],
+        "note": "Operación en terreno con app Android, captura de coordenadas, fotos de respaldo y cierre de órdenes."
+      }
+    ]
+  },
+  "lanes": [
+    { "id": "oficina", "label": "Oficina Web (Angular 22)" },
+    { "id": "backend", "label": "Servidor API (Node.js / Express)" },
+    { "id": "campo", "label": "App Móvil (Android / Kotlin)" },
+    { "id": "terreno", "label": "Cliente en Terreno (Domicilio)" },
+    { "id": "persistencia", "label": "Almacenamiento (MySQL & Disco)" }
+  ],
+  "phases": [
+    { "id": "ingesta", "label": "1. Ingesta y Normalización", "fromCol": 0, "toCol": 1, "variant": "default" },
+    { "id": "planificacion_terreno", "label": "2. Asignación y Operación en Terreno", "fromCol": 2, "toCol": 3, "variant": "emphasis" },
+    { "id": "cierre_liquidacion", "label": "3. Cierre, Sincronización y Liquidación", "fromCol": 4, "toCol": 5, "variant": "dashed" }
+  ],
+  "groups": [
+    { "id": "grp_ingesta", "label": "Procesamiento de Planilla", "lane": "backend", "fromCol": 0, "toCol": 1, "variant": "default" },
+    { "id": "grp_cuadrilla", "label": "Despacho Operativo", "lane": "oficina", "fromCol": 2, "toCol": 2, "variant": "emphasis" },
+    { "id": "grp_movil", "label": "Operación Móvil", "lane": "campo", "fromCol": 3, "toCol": 4, "variant": "emphasis" },
+    { "id": "grp_cierre", "label": "Consolidación Diaria", "lane": "oficina", "fromCol": 5, "toCol": 5, "variant": "dashed" }
+  ],
+  "mainPath": [
+    "upload_excel",
+    "parser_excel",
+    "detector_cambios",
+    "db_trabajos_pendientes",
+    "panel_despacho",
+    "api_asignaciones",
+    "app_sync_ruta",
+    "ejecucion_campo",
+    "resolucion_orden",
+    "api_cierre_batch",
+    "db_evidencias_audit",
+    "reporte_cierre"
+  ],
+  "nodes": [
+    {
+      "id": "upload_excel",
+      "lane": "oficina",
+      "col": 0,
+      "type": "frontend",
+      "label": "Carga Planilla",
+      "sublabel": "Excel cortes y reposiciones",
+      "tag": "operador",
+      "sources": [
+        {
+          "path": "backend/src/routes/import.routes.js",
+          "line": 1,
+          "end_line": 20,
+          "label": "Ruta importación"
+        }
+      ]
+    },
+    {
+      "id": "parser_excel",
+      "lane": "backend",
+      "col": 0,
+      "type": "backend",
+      "label": "Parser y Normalizador",
+      "sublabel": "valida tipo + aviso (uk)",
+      "tag": "deduplicación",
+      "sources": [
+        {
+          "path": "backend/src/services/importador-trabajos.service.js",
+          "line": 21,
+          "end_line": 56,
+          "label": "Procesamiento Excel"
+        }
+      ]
+    },
+    {
+      "id": "detector_cambios",
+      "lane": "backend",
+      "col": 1,
+      "type": "backend",
+      "label": "Detección de Cambios",
+      "sublabel": "registra deltas en historial",
+      "tag": "auditoría",
+      "sources": [
+        {
+          "path": "backend/src/services/importador-trabajos.service.js",
+          "line": 10,
+          "end_line": 16,
+          "label": "Historial de cambios"
+        }
+      ]
+    },
+    {
+      "id": "db_trabajos_pendientes",
+      "lane": "persistencia",
+      "col": 1,
+      "type": "database",
+      "label": "BD Trabajos",
+      "sublabel": "estado inicial PENDIENTE",
+      "tag": "MySQL",
+      "sources": [
+        {
+          "path": "backend/src/database/migrations/001_baseline_schema.js",
+          "line": 62,
+          "end_line": 85,
+          "label": "Tabla base trabajos"
+        }
+      ]
+    },
+    {
+      "id": "panel_despacho",
+      "lane": "oficina",
+      "col": 2,
+      "type": "frontend",
+      "label": "Panel de Despacho",
+      "sublabel": "asigna cuadrilla y técnico",
+      "tag": "planificación",
+      "sources": [
+        {
+          "path": "backend/src/controllers/trabajo.controller.js",
+          "line": 60,
+          "end_line": 93,
+          "label": "Asignar cuadrilla"
+        }
+      ]
+    },
+    {
+      "id": "api_asignaciones",
+      "lane": "backend",
+      "col": 2,
+      "type": "backend",
+      "label": "API Asignaciones",
+      "sublabel": "filtra por técnico y fecha",
+      "tag": "JWT Auth",
+      "sources": [
+        {
+          "path": "backend/src/controllers/trabajo.controller.js",
+          "line": 184,
+          "end_line": 203,
+          "label": "Mis asignaciones"
+        }
+      ]
+    },
+    {
+      "id": "app_sync_ruta",
+      "lane": "campo",
+      "col": 3,
+      "type": "frontend",
+      "label": "Sincronización Móvil",
+      "sublabel": "descarga ordenes asignadas",
+      "tag": "Android",
+      "sources": [
+        {
+          "path": "backend/src/controllers/trabajo.controller.js",
+          "line": 184,
+          "end_line": 203,
+          "label": "Endpoint móvil"
+        }
+      ]
+    },
+    {
+      "id": "ejecucion_campo",
+      "lane": "terreno",
+      "col": 3,
+      "type": "external",
+      "label": "Visita Domiciliaria",
+      "sublabel": "inspección medidor y morador",
+      "tag": "GPS activo",
+      "sources": [
+        {
+          "path": "documentacion/reglas-negocio.md",
+          "line": 1,
+          "end_line": 14,
+          "label": "Reglas de terreno"
+        }
+      ]
+    },
+    {
+      "id": "resolucion_orden",
+      "lane": "campo",
+      "col": 4,
+      "type": "frontend",
+      "label": "Registro de Cierre",
+      "sublabel": "COMPLETADO o causal FALLIDO",
+      "tag": "foto + sello",
+      "sources": [
+        {
+          "path": "backend/src/controllers/trabajo.controller.js",
+          "line": 205,
+          "end_line": 224,
+          "label": "Sincronizar batch"
+        }
+      ]
+    },
+    {
+      "id": "api_cierre_batch",
+      "lane": "backend",
+      "col": 4,
+      "type": "backend",
+      "label": "Recepción y Validación",
+      "sublabel": "aplica prioridad de estados",
+      "tag": "reglas negocio",
+      "sources": [
+        {
+          "path": "backend/src/repositories/trabajo.repository.js",
+          "line": 433,
+          "end_line": 528,
+          "label": "Lógica batch"
+        }
+      ]
+    },
+    {
+      "id": "db_evidencias_audit",
+      "lane": "persistencia",
+      "col": 5,
+      "type": "database",
+      "label": "Evidencias y Bitácora",
+      "sublabel": "fotos, historial y auditoría",
+      "tag": "persistido",
+      "sources": [
+        {
+          "path": "backend/src/database/migrations/009_create_evidencias_table.js",
+          "line": 7,
+          "end_line": 24,
+          "label": "Tabla evidencias"
+        }
+      ]
+    },
+    {
+      "id": "reporte_cierre",
+      "lane": "oficina",
+      "col": 5,
+      "type": "frontend",
+      "label": "Monitoreo y Liquidación",
+      "sublabel": "exporta cierre_operaciones.xlsx",
+      "tag": "cierre diario",
+      "sources": [
+        {
+          "path": "backend/src/controllers/trabajo.controller.js",
+          "line": 150,
+          "end_line": 182,
+          "label": "Exportar cierre"
+        }
+      ]
+    }
+  ],
+  "edges": [
+    {
+      "id": "edge_upload",
+      "from": "upload_excel",
+      "to": "parser_excel",
+      "label": "sube archivo",
+      "variant": "default"
+    },
+    {
+      "id": "edge_parse",
+      "from": "parser_excel",
+      "to": "detector_cambios",
+      "label": "filas válidas",
+      "variant": "emphasis"
+    },
+    {
+      "id": "edge_detect",
+      "from": "detector_cambios",
+      "to": "db_trabajos_pendientes",
+      "label": "inserta orden",
+      "variant": "default"
+    },
+    {
+      "id": "edge_pendientes",
+      "from": "db_trabajos_pendientes",
+      "to": "panel_despacho",
+      "label": "lista órdenes",
+      "variant": "default"
+    },
+    {
+      "id": "edge_despacho",
+      "from": "panel_despacho",
+      "to": "api_asignaciones",
+      "label": "asigna cuadrilla",
+      "variant": "emphasis"
+    },
+    {
+      "id": "edge_sync",
+      "from": "api_asignaciones",
+      "to": "app_sync_ruta",
+      "label": "sincroniza ruta",
+      "variant": "default"
+    },
+    {
+      "id": "edge_visita",
+      "from": "app_sync_ruta",
+      "to": "ejecucion_campo",
+      "label": "recorrido",
+      "variant": "default"
+    },
+    {
+      "id": "edge_resolucion",
+      "from": "ejecucion_campo",
+      "to": "resolucion_orden",
+      "label": "resultado técnico",
+      "variant": "emphasis"
+    },
+    {
+      "id": "edge_cierre_api",
+      "from": "resolucion_orden",
+      "to": "api_cierre_batch",
+      "label": "envía cierre + fotos",
+      "variant": "emphasis"
+    },
+    {
+      "id": "edge_persistencia",
+      "from": "api_cierre_batch",
+      "to": "db_evidencias_audit",
+      "label": "guarda evidencia",
+      "variant": "default"
+    },
+    {
+      "id": "edge_reporte",
+      "from": "db_evidencias_audit",
+      "to": "reporte_cierre",
+      "label": "conciliación final",
+      "variant": "emphasis"
+    }
+  ],
+  "cards": [
+    {
+      "dot": "cyan",
+      "title": "Ingesta y Normalización",
+      "items": [
+        "Identificación unívoca: la combinación 'tipo + aviso' previene duplicidades entre cortes y reposiciones.",
+        "Detección de deltas: cada celda modificada respecto a planillas previas se audita en historial_cambios.",
+        "Aislamiento de fallos: registros con discrepancias o campos vacíos se aíslan como registros_error."
+      ]
+    },
+    {
+      "dot": "emerald",
+      "title": "Operación de Campo",
+      "items": [
+        "Sincronización móvil: los técnicos descargan las órdenes activas de su cuadrilla o RUT mediante JWT.",
+        "Resolución tipificada: cierres exitosos exigen medidor y sello; visitas fallidas exigen causal canónica.",
+        "Evidencia obligatoria: cada resultado requiere captura fotográfica georreferenciada con coordenadas GPS."
+      ]
+    },
+    {
+      "dot": "violet",
+      "title": "Prioridad y Cierre",
+      "items": [
+        "Regla de jerarquía: COMPLETADO prevalece sobre estados transitorios de plataforma (EN RUTA / ASIGNADO).",
+        "Consolidación diaria: la Oficina Web monitorea el avance y exporta la planilla oficial para facturación.",
+        "Auditoría inmutable: cada endpoint operativo registra trazabilidad completa en auditoria_operaciones."
+      ]
+    }
+  ]
+}

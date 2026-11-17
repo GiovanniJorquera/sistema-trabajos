@@ -1,0 +1,485 @@
+{
+  "schema_version": 1,
+  "diagram_type": "erd",
+  "meta": {
+    "title": "Modelo Entidad-Relación: Base de Datos Sistema Trabajos",
+    "locale": "es",
+    "output": ".archify/erd-base-de-datos-20261117-133800/base-de-datos.html",
+    "quality_profile": "standard",
+    "repository": {
+      "url": "https://github.com/GiovanniJorquera/sistema-trabajos.git",
+      "revision": "f92e2b4fda7ea715554086ae8e3ead6437391b58"
+    },
+    "views": [
+      {
+        "id": "operaciones",
+        "label": "Núcleo Operativo",
+        "focus": [
+          "trabajos",
+          "evidencias",
+          "motivos_fallo"
+        ],
+        "note": "Órdenes de corte y reposición, evidencias fotográficas en terreno y causales de fallo."
+      },
+      {
+        "id": "personal",
+        "label": "Estructura y Personal",
+        "focus": [
+          "cuadrillas",
+          "trabajadores",
+          "usuarios"
+        ],
+        "note": "Organización de cuadrillas en terreno, técnicos asignados y cuentas de acceso con roles."
+      },
+      {
+        "id": "auditoria",
+        "label": "Auditoría e Ingesta",
+        "focus": [
+          "importaciones",
+          "historial_cambios",
+          "auditoria_operaciones",
+          "trabajos"
+        ],
+        "note": "Trazabilidad de importaciones Excel, historial de cambios de órdenes y bitácora de operaciones."
+      }
+    ]
+  },
+  "layout": {
+    "mode": "grid",
+    "gapX": 72,
+    "gapY": 38
+  },
+  "entities": [
+    {
+      "id": "cuadrillas",
+      "label": "cuadrillas",
+      "tag": "personal",
+      "row": 0,
+      "col": 0,
+      "width": 240,
+      "sources": [
+        {
+          "path": "backend/src/database/migrations/001_baseline_schema.js",
+          "line": 10,
+          "end_line": 16,
+          "label": "Tabla cuadrillas"
+        },
+        {
+          "path": "backend/src/database/migrations/007_add_lider_to_cuadrillas.js",
+          "line": 13,
+          "end_line": 18,
+          "label": "Columna lider_id"
+        }
+      ],
+      "attributes": [
+        { "name": "id", "type": "int", "key": "pk" },
+        { "name": "nombre", "type": "varchar(100)" },
+        { "name": "codigo", "type": "varchar(50)" },
+        { "name": "lider_id", "type": "int", "key": "fk", "references": "trabajadores.id" },
+        { "name": "activa", "type": "boolean" },
+        { "name": "created_at", "type": "timestamp" }
+      ]
+    },
+    {
+      "id": "trabajadores",
+      "label": "trabajadores",
+      "tag": "personal",
+      "row": 1,
+      "col": 0,
+      "width": 240,
+      "sources": [
+        {
+          "path": "backend/src/database/migrations/001_baseline_schema.js",
+          "line": 21,
+          "end_line": 28,
+          "label": "Tabla trabajadores"
+        },
+        {
+          "path": "backend/src/database/migrations/005_add_activo_to_trabajadores.js",
+          "line": 13,
+          "end_line": 15,
+          "label": "Columna activo"
+        }
+      ],
+      "attributes": [
+        { "name": "id", "type": "int", "key": "pk" },
+        { "name": "rut", "type": "varchar(20)" },
+        { "name": "nombre", "type": "varchar(100)" },
+        { "name": "cuadrilla_id", "type": "int", "key": "fk", "references": "cuadrillas.id" },
+        { "name": "activo", "type": "boolean" }
+      ]
+    },
+    {
+      "id": "usuarios",
+      "label": "usuarios",
+      "tag": "personal",
+      "row": 2,
+      "col": 0,
+      "width": 240,
+      "sources": [
+        {
+          "path": "backend/src/database/migrations/001_baseline_schema.js",
+          "line": 32,
+          "end_line": 42,
+          "label": "Tabla usuarios"
+        }
+      ],
+      "attributes": [
+        { "name": "id", "type": "int", "key": "pk" },
+        { "name": "trabajador_id", "type": "int", "key": "fk", "references": "trabajadores.id" },
+        { "name": "nombre_usuario", "type": "varchar(100)", "key": "uk" },
+        { "name": "password_hash", "type": "varchar(255)" },
+        { "name": "rol", "type": "varchar(50)" },
+        { "name": "activo", "type": "boolean" },
+        { "name": "created_at", "type": "timestamp" }
+      ]
+    },
+    {
+      "id": "motivos_fallo",
+      "label": "motivos_fallo",
+      "tag": "operaciones",
+      "row": 0,
+      "col": 1,
+      "width": 260,
+      "sources": [
+        {
+          "path": "backend/src/database/migrations/008_add_motivos_fallo_and_cierre_fields.js",
+          "line": 8,
+          "end_line": 16,
+          "label": "Tabla motivos_fallo"
+        }
+      ],
+      "attributes": [
+        { "name": "id", "type": "int", "key": "pk" },
+        { "name": "codigo", "type": "varchar(50)", "key": "uk" },
+        { "name": "descripcion", "type": "varchar(150)" },
+        { "name": "aplica_a", "type": "varchar(20)" },
+        { "name": "requiere_foto", "type": "boolean" },
+        { "name": "activo", "type": "boolean" },
+        { "name": "created_at", "type": "timestamp" }
+      ]
+    },
+    {
+      "id": "trabajos",
+      "label": "trabajos",
+      "tag": "operaciones",
+      "row": 1,
+      "col": 1,
+      "width": 270,
+      "sources": [
+        {
+          "path": "backend/src/database/migrations/001_baseline_schema.js",
+          "line": 62,
+          "end_line": 85,
+          "label": "Tabla base trabajos"
+        },
+        {
+          "path": "backend/src/database/migrations/002_add_uk_tipo_aviso.js",
+          "line": 35,
+          "end_line": 38,
+          "label": "UNIQUE KEY uk_tipo_aviso"
+        },
+        {
+          "path": "backend/src/database/migrations/008_add_motivos_fallo_and_cierre_fields.js",
+          "line": 53,
+          "end_line": 89,
+          "label": "Campos de cierre y fallo"
+        }
+      ],
+      "attributes": [
+        { "name": "id", "type": "int", "key": "pk" },
+        { "name": "cuenta_contrato", "type": "varchar(50)" },
+        { "name": "aviso", "type": "varchar(50)" },
+        { "name": "fecha", "type": "varchar(20)" },
+        { "name": "hora", "type": "varchar(20)" },
+        { "name": "tipo", "type": "varchar(50)" },
+        { "name": "accion", "type": "varchar(100)" },
+        { "name": "cuadrilla_id", "type": "int", "key": "fk", "references": "cuadrillas.id" },
+        { "name": "trabajador_id", "type": "int", "key": "fk", "references": "trabajadores.id" },
+        { "name": "importacion_id", "type": "int", "key": "fk", "references": "importaciones.id" },
+        { "name": "motivo_fallo_id", "type": "int", "key": "fk", "references": "motivos_fallo.id" },
+        { "name": "estado_plataforma", "type": "varchar(100)" },
+        { "name": "estado_respuesta", "type": "varchar(100)" },
+        { "name": "resultado", "type": "varchar(100)" },
+        { "name": "observacion_fallo", "type": "varchar(255)" },
+        { "name": "lectura_medidor", "type": "varchar(50)" },
+        { "name": "numero_sello", "type": "varchar(50)" },
+        { "name": "evidencia_fotografica", "type": "boolean" },
+        { "name": "direccion", "type": "varchar(255)" },
+        { "name": "localidad", "type": "varchar(100)" },
+        { "name": "medidor", "type": "varchar(100)" },
+        { "name": "coordenada_x", "type": "varchar(50)" },
+        { "name": "coordenada_y", "type": "varchar(50)" },
+        { "name": "created_at", "type": "timestamp" },
+        { "name": "updated_at", "type": "timestamp" }
+      ]
+    },
+    {
+      "id": "evidencias",
+      "label": "evidencias",
+      "tag": "operaciones",
+      "row": 2,
+      "col": 1,
+      "width": 260,
+      "sources": [
+        {
+          "path": "backend/src/database/migrations/009_create_evidencias_table.js",
+          "line": 7,
+          "end_line": 24,
+          "label": "Tabla evidencias"
+        }
+      ],
+      "attributes": [
+        { "name": "id", "type": "int", "key": "pk" },
+        { "name": "trabajo_id", "type": "int", "key": "fk", "references": "trabajos.id" },
+        { "name": "tipo_evidencia", "type": "varchar(50)" },
+        { "name": "nombre_archivo", "type": "varchar(255)" },
+        { "name": "ruta_archivo", "type": "varchar(255)" },
+        { "name": "mimetype", "type": "varchar(100)" },
+        { "name": "tamanio_bytes", "type": "int" },
+        { "name": "latitud", "type": "decimal(10,7)" },
+        { "name": "longitud", "type": "decimal(10,7)" },
+        { "name": "timestamp_captura", "type": "varchar(50)" },
+        { "name": "created_at", "type": "timestamp" }
+      ]
+    },
+    {
+      "id": "importaciones",
+      "label": "importaciones",
+      "tag": "auditoria",
+      "row": 0,
+      "col": 2,
+      "width": 260,
+      "sources": [
+        {
+          "path": "backend/src/database/migrations/001_baseline_schema.js",
+          "line": 47,
+          "end_line": 57,
+          "label": "Tabla importaciones"
+        }
+      ],
+      "attributes": [
+        { "name": "id", "type": "int", "key": "pk" },
+        { "name": "nombre_archivo", "type": "varchar(255)" },
+        { "name": "tipo_archivo", "type": "varchar(50)" },
+        { "name": "usuario_id", "type": "int", "key": "fk", "references": "usuarios.id" },
+        { "name": "total_registros", "type": "int" },
+        { "name": "registros_validos", "type": "int" },
+        { "name": "registros_error", "type": "int" },
+        { "name": "estado", "type": "varchar(50)" },
+        { "name": "created_at", "type": "timestamp" }
+      ]
+    },
+    {
+      "id": "historial_cambios",
+      "label": "historial_cambios",
+      "tag": "auditoria",
+      "row": 1,
+      "col": 2,
+      "width": 270,
+      "sources": [
+        {
+          "path": "backend/src/database/migrations/003_add_historial_cambios.js",
+          "line": 7,
+          "end_line": 21,
+          "label": "Tabla historial_cambios"
+        }
+      ],
+      "attributes": [
+        { "name": "id", "type": "int", "key": "pk" },
+        { "name": "trabajo_id", "type": "int", "key": "fk", "references": "trabajos.id" },
+        { "name": "campo", "type": "varchar(100)" },
+        { "name": "valor_previo", "type": "text" },
+        { "name": "valor_nuevo", "type": "text" },
+        { "name": "fecha", "type": "timestamp" },
+        { "name": "importacion_id", "type": "int", "key": "fk", "references": "importaciones.id" },
+        { "name": "usuario_id", "type": "int", "key": "fk", "references": "usuarios.id" }
+      ]
+    },
+    {
+      "id": "auditoria_operaciones",
+      "label": "auditoria_operaciones",
+      "tag": "auditoria",
+      "row": 2,
+      "col": 2,
+      "width": 270,
+      "sources": [
+        {
+          "path": "backend/src/database/migrations/004_add_auditoria_operaciones.js",
+          "line": 7,
+          "end_line": 20,
+          "label": "Tabla auditoria_operaciones"
+        }
+      ],
+      "attributes": [
+        { "name": "id", "type": "int", "key": "pk" },
+        { "name": "usuario_id", "type": "int", "key": "fk", "references": "usuarios.id" },
+        { "name": "accion", "type": "varchar(100)" },
+        { "name": "entidad", "type": "varchar(100)" },
+        { "name": "entidad_id", "type": "varchar(100)" },
+        { "name": "detalles", "type": "json" },
+        { "name": "ip_origen", "type": "varchar(50)" },
+        { "name": "created_at", "type": "timestamp" }
+      ]
+    }
+  ],
+  "relationships": [
+    {
+      "id": "cuadrillas_lider",
+      "from": "cuadrillas",
+      "to": "trabajadores",
+      "label": "liderada por",
+      "fromCardinality": "many",
+      "fromOptional": true,
+      "toCardinality": "one",
+      "identifying": false
+    },
+    {
+      "id": "trabajadores_cuadrilla",
+      "from": "trabajadores",
+      "to": "cuadrillas",
+      "label": "integrada en",
+      "fromCardinality": "many",
+      "fromOptional": true,
+      "toCardinality": "one",
+      "identifying": false
+    },
+    {
+      "id": "usuarios_trabajador",
+      "from": "usuarios",
+      "to": "trabajadores",
+      "label": "asignado a",
+      "fromCardinality": "many",
+      "fromOptional": true,
+      "toCardinality": "one",
+      "identifying": false
+    },
+    {
+      "id": "trabajos_cuadrilla",
+      "from": "trabajos",
+      "to": "cuadrillas",
+      "label": "cuadrilla",
+      "fromCardinality": "many",
+      "fromOptional": true,
+      "toCardinality": "one",
+      "identifying": false
+    },
+    {
+      "id": "trabajos_trabajador",
+      "from": "trabajos",
+      "to": "trabajadores",
+      "label": "técnico",
+      "fromCardinality": "many",
+      "fromOptional": true,
+      "toCardinality": "one",
+      "identifying": false
+    },
+    {
+      "id": "trabajos_motivo_fallo",
+      "from": "trabajos",
+      "to": "motivos_fallo",
+      "label": "causal fallo",
+      "fromCardinality": "many",
+      "fromOptional": true,
+      "toCardinality": "one",
+      "identifying": false
+    },
+    {
+      "id": "trabajos_importacion",
+      "from": "trabajos",
+      "to": "importaciones",
+      "label": "lote origen",
+      "fromCardinality": "many",
+      "fromOptional": true,
+      "toCardinality": "one",
+      "identifying": false
+    },
+    {
+      "id": "evidencias_trabajo",
+      "from": "evidencias",
+      "to": "trabajos",
+      "label": "fotografías",
+      "fromCardinality": "many",
+      "toCardinality": "one",
+      "identifying": true
+    },
+    {
+      "id": "importaciones_usuario",
+      "from": "importaciones",
+      "to": "usuarios",
+      "label": "cargado por",
+      "fromCardinality": "many",
+      "fromOptional": true,
+      "toCardinality": "one",
+      "identifying": false
+    },
+    {
+      "id": "historial_trabajo",
+      "from": "historial_cambios",
+      "to": "trabajos",
+      "label": "campo modificado",
+      "fromCardinality": "many",
+      "toCardinality": "one",
+      "identifying": true
+    },
+    {
+      "id": "historial_importacion",
+      "from": "historial_cambios",
+      "to": "importaciones",
+      "label": "archivo",
+      "fromCardinality": "many",
+      "fromOptional": true,
+      "toCardinality": "one",
+      "identifying": false
+    },
+    {
+      "id": "historial_usuario",
+      "from": "historial_cambios",
+      "to": "usuarios",
+      "label": "autor",
+      "fromCardinality": "many",
+      "fromOptional": true,
+      "toCardinality": "one",
+      "identifying": false
+    },
+    {
+      "id": "auditoria_usuario",
+      "from": "auditoria_operaciones",
+      "to": "usuarios",
+      "label": "operador",
+      "fromCardinality": "many",
+      "fromOptional": true,
+      "toCardinality": "one",
+      "identifying": false
+    }
+  ],
+  "cards": [
+    {
+      "dot": "cyan",
+      "title": "Integridad y Claves",
+      "items": [
+        "Clave de negocio estricta: par compuesto (tipo, aviso) resguardado por uk_tipo_aviso.",
+        "La entidad trabajos es el núcleo relacional vinculado a cuadrillas, trabajadores e importaciones.",
+        "evidencias e historial_cambios aplican integridad referencial con eliminación en cascada (ON DELETE CASCADE)."
+      ]
+    },
+    {
+      "dot": "emerald",
+      "title": "Reglas de Terreno",
+      "items": [
+        "Prioridad de estados: COMPLETADO prevalece sobre estados transitorios de plataforma, seguido por FALLIDO y PENDIENTE.",
+        "motivos_fallo tipifica causales canónicas para CORTE, REPOSICION o AMBOS con exigencia de evidencia y coordenadas.",
+        "Cada cuadrilla cuenta con un trabajador líder asignado opcionalmente mediante lider_id."
+      ]
+    },
+    {
+      "dot": "violet",
+      "title": "Auditoría y Trazabilidad",
+      "items": [
+        "Cada carga Excel genera un registro en importaciones con conteo de filas válidas y erróneas.",
+        "historial_cambios guarda valor_previo y valor_nuevo por celda alterada durante reimportaciones o ediciones.",
+        "auditoria_operaciones preserva bitácora inmutable en formato JSON con la acción, entidad e IP de origen."
+      ]
+    }
+  ]
+}

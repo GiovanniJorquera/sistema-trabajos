@@ -1,0 +1,17 @@
+{
+  "schemaVersion": 1,
+  "receiptId": "df913ca4-134b-4666-adc4-d38f63f96f07",
+  "status": "current",
+  "command": "deliver",
+  "type": "architecture",
+  "input": "C:\\Users\\domingo munoz\\Downloads\\sistema trabajos\\sistema-trabajos\\.archify\\architecture-sistema-trabajos-20261117-104500\\candidate.json",
+  "output": "C:\\Users\\domingo munoz\\Downloads\\sistema trabajos\\sistema-trabajos\\.archify\\architecture-sistema-trabajos-20261117-104500\\sistema-trabajos.html",
+  "specification": {
+    "sha256": "33383501cc0541811541506c865a457839cfd3562bdd5252fa8073efe0144b30",
+    "bytes": 8917
+  },
+  "artifact": {
+    "sha256": "47187d742d0702e9e95d6cfe7a013bd1398333a49560b6806c12a7e48dd00b64",
+    "bytes": 857866
+  }
+}

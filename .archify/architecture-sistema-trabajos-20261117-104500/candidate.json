@@ -1,0 +1,333 @@
+{
+  "schema_version": 1,
+  "diagram_type": "architecture",
+  "meta": {
+    "title": "Sistema Trabajos - Arquitectura Runtime",
+    "output": ".archify/architecture-sistema-trabajos-20261117-104500/sistema-trabajos.html",
+    "quality_profile": "showcase",
+    "locale": "es",
+    "repository": {
+      "url": "https://github.com/GiovanniJorquera/sistema-trabajos.git",
+      "revision": "4b516013efc8c2940e535ef9898bd44d25b324e1",
+      "provider": "github",
+      "link_mode": "web"
+    }
+  },
+  "components": [
+    {
+      "id": "ext_distribuidora",
+      "type": "external",
+      "label": "Distribuidora Gas",
+      "sublabel": "Planillas Externas",
+      "tag": "Excel .xlsx / .xls",
+      "pos": [40, 60],
+      "size": [140, 60],
+      "sources": [
+        {
+          "path": "documentacion/reglas-negocio.md",
+          "line": 1,
+          "end_line": 25,
+          "label": "Reglas de Negocio"
+        }
+      ]
+    },
+    {
+      "id": "web_client",
+      "type": "frontend",
+      "label": "Web Oficina",
+      "sublabel": "Angular 22 SPA",
+      "tag": "Admin & Despacho",
+      "pos": [40, 200],
+      "size": [140, 60],
+      "sources": [
+        {
+          "path": "web-oficina/src/app/core/services/trabajo.ts",
+          "line": 1,
+          "end_line": 40,
+          "label": "Angular Client Service"
+        }
+      ]
+    },
+    {
+      "id": "android_client",
+      "type": "frontend",
+      "label": "App Terreno",
+      "sublabel": "Android Compose",
+      "tag": "Técnicos de Campo",
+      "pos": [40, 340],
+      "size": [140, 60],
+      "sources": [
+        {
+          "path": "Android/ProyectoGas/app/src/main/java/cl/sistematrabajos/app/MainActivity.kt",
+          "line": 1,
+          "end_line": 29,
+          "label": "Mobile Entry Point"
+        }
+      ]
+    },
+    {
+      "id": "sqlite_local",
+      "type": "database",
+      "label": "Room SQLite",
+      "sublabel": "Caché & Cola Offline",
+      "tag": "Sincronización Local",
+      "pos": [40, 480],
+      "size": [140, 60],
+      "sources": [
+        {
+          "path": "Android/ProyectoGas/app/src/main/java/cl/sistematrabajos/app/data/local/AppDatabase.kt",
+          "line": 16,
+          "end_line": 40,
+          "label": "Room SQLite Database"
+        }
+      ]
+    },
+    {
+      "id": "auth_middleware",
+      "type": "security",
+      "label": "Auth Middleware",
+      "sublabel": "JWT & Roles RBAC",
+      "tag": "Bearer Guard",
+      "pos": [280, 200],
+      "size": [130, 60],
+      "sources": [
+        {
+          "path": "backend/src/middleware/auth.middleware.js",
+          "line": 4,
+          "end_line": 30,
+          "label": "JWT & RBAC Gate"
+        }
+      ]
+    },
+    {
+      "id": "api_gateway",
+      "type": "backend",
+      "label": "API Gateway",
+      "sublabel": "Express HTTP :3000",
+      "tag": "Router Central",
+      "pos": [500, 200],
+      "size": [140, 60],
+      "sources": [
+        {
+          "path": "backend/src/app.js",
+          "line": 12,
+          "end_line": 31,
+          "label": "Express App Router"
+        }
+      ]
+    },
+    {
+      "id": "job_service",
+      "type": "backend",
+      "label": "Gestión Trabajos",
+      "sublabel": "Repository & Control",
+      "tag": "Cortes / Reposiciones",
+      "pos": [730, 200],
+      "size": [130, 60],
+      "sources": [
+        {
+          "path": "backend/src/controllers/trabajo.controller.js",
+          "line": 1,
+          "end_line": 40,
+          "label": "Job Controller"
+        }
+      ]
+    },
+    {
+      "id": "mysql_db",
+      "type": "database",
+      "label": "MySQL 8.0",
+      "sublabel": "Base de Datos Primaria",
+      "tag": "Historial & Auditoría",
+      "pos": [950, 200],
+      "size": [130, 60],
+      "sources": [
+        {
+          "path": "backend/src/config/database.js",
+          "line": 1,
+          "end_line": 16,
+          "label": "MySQL Pool Connection"
+        }
+      ]
+    },
+    {
+      "id": "excel_service",
+      "type": "backend",
+      "label": "Servicio Importación",
+      "sublabel": "Excel Parser & Diff",
+      "tag": "Regla uk_tipo_aviso",
+      "pos": [500, 60],
+      "size": [140, 60],
+      "sources": [
+        {
+          "path": "backend/src/services/importador-trabajos.service.js",
+          "line": 21,
+          "end_line": 40,
+          "label": "Import Pipeline"
+        }
+      ]
+    },
+    {
+      "id": "file_store",
+      "type": "backend",
+      "label": "Almacenamiento Local",
+      "sublabel": "Multer & Archivos",
+      "tag": "Evidencias & Planillas",
+      "pos": [730, 60],
+      "size": [130, 60],
+      "sources": [
+        {
+          "path": "backend/src/routes/import.routes.js",
+          "line": 12,
+          "end_line": 37,
+          "label": "Disk Storage Multer"
+        }
+      ]
+    }
+  ],
+  "boundaries": [
+    {
+      "kind": "region",
+      "label": "Perímetro Clientes & Dispositivos Móviles",
+      "wraps": [
+        "web_client",
+        "android_client",
+        "sqlite_local"
+      ]
+    },
+    {
+      "kind": "security-group",
+      "label": "Zona Segura Backend & Datos (VPC Core)",
+      "wraps": [
+        "auth_middleware",
+        "api_gateway",
+        "excel_service",
+        "file_store",
+        "job_service",
+        "mysql_db"
+      ]
+    }
+  ],
+  "connections": [
+    {
+      "id": "c-android-auth",
+      "from": "android_client",
+      "to": "auth_middleware",
+      "label": "HTTPS / REST",
+      "variant": "emphasis",
+      "fromSide": "right",
+      "toSide": "bottom",
+      "via": [[345, 370]]
+    },
+    {
+      "id": "c-auth-gateway",
+      "from": "auth_middleware",
+      "to": "api_gateway",
+      "label": "Bearer JWT",
+      "variant": "security",
+      "fromSide": "right",
+      "toSide": "left"
+    },
+    {
+      "id": "c-gateway-job",
+      "from": "api_gateway",
+      "to": "job_service",
+      "label": "despacho",
+      "variant": "emphasis",
+      "fromSide": "right",
+      "toSide": "left"
+    },
+    {
+      "id": "c-job-db",
+      "from": "job_service",
+      "to": "mysql_db",
+      "label": "SQL pool",
+      "variant": "emphasis",
+      "fromSide": "right",
+      "toSide": "left"
+    },
+    {
+      "id": "c-ext-web",
+      "from": "ext_distribuidora",
+      "to": "web_client",
+      "label": "recepción Excel",
+      "variant": "dashed",
+      "fromSide": "bottom",
+      "toSide": "top"
+    },
+    {
+      "id": "c-web-auth",
+      "from": "web_client",
+      "to": "auth_middleware",
+      "label": "HTTPS Admin",
+      "variant": "default",
+      "fromSide": "right",
+      "toSide": "left"
+    },
+    {
+      "id": "c-gateway-excel",
+      "from": "api_gateway",
+      "to": "excel_service",
+      "label": "importación",
+      "variant": "default",
+      "fromSide": "top",
+      "toSide": "bottom"
+    },
+    {
+      "id": "c-excel-store",
+      "from": "excel_service",
+      "to": "file_store",
+      "label": "archivos .xlsx",
+      "variant": "dashed",
+      "fromSide": "right",
+      "toSide": "left"
+    },
+    {
+      "id": "c-android-sqlite",
+      "from": "android_client",
+      "to": "sqlite_local",
+      "label": "cola sync",
+      "variant": "dashed",
+      "fromSide": "bottom",
+      "toSide": "top"
+    }
+  ],
+  "cards": [
+    {
+      "dot": "emerald",
+      "title": "Flujo Principal de Terreno (Primary Path)",
+      "items": [
+        "Técnico en terreno sincroniza trabajos asignados mediante App Android con JWT.",
+        "Ejecuta corte o reposición registrando geolocalización GPS y fotografías del medidor.",
+        "Sincronización remota actualiza el estado en MySQL garantizando la regla uk_tipo_aviso."
+      ]
+    },
+    {
+      "dot": "rose",
+      "title": "Perímetro de Seguridad & Trust Boundaries",
+      "items": [
+        "Perímetro Clientes/Campo: Operación móvil y web en redes públicas no confiables.",
+        "VPC Core Backend: Ingress filtrado por Auth Middleware con verificación Bearer JWT y RBAC.",
+        "Aislamiento de Persistencia: Conexiones parametrizadas mediante Pool mysql2 sin exposición pública."
+      ]
+    },
+    {
+      "dot": "cyan",
+      "title": "Resiliencia Offline & Evidencias",
+      "items": [
+        "Room SQLite local permite operación continua sin cobertura celular y encola cambios pendientes.",
+        "Cámara y OCR con ML Kit para reconocimiento automático del medidor y validación de sellos.",
+        "Navegación vial delegada a Google Maps o Waze mediante Intents nativos de Android."
+      ]
+    },
+    {
+      "dot": "amber",
+      "title": "Gestión de Oficina & Auditoría",
+      "items": [
+        "Carga masiva de planillas Excel (.xlsx) administrada por Multer y normalizada según Reglas de Negocio.",
+        "Trazabilidad obligatoria: Toda alteración o reimportación genera registro en tabla historial_cambios.",
+        "Consistencia de datos: Restricción UNIQUE KEY (tipo, aviso) previene duplicidad entre órdenes."
+      ]
+    }
+  ]
+}

@@ -1,0 +1,17 @@
+{
+  "schemaVersion": 1,
+  "receiptId": "91e70deb-7bce-4e07-a795-e97f3ddd90ea",
+  "status": "current",
+  "command": "deliver",
+  "type": "erd",
+  "input": "C:\\Users\\domingo munoz\\Downloads\\sistema trabajos\\sistema-trabajos\\.archify\\erd-base-de-datos-20261117-133800\\candidate.json",
+  "output": "C:\\Users\\domingo munoz\\Downloads\\sistema trabajos\\sistema-trabajos\\.archify\\erd-base-de-datos-20261117-133800\\base-de-datos.html",
+  "specification": {
+    "sha256": "984d62d1f4c66f063f01c2563620945a396a5d39f58eb477f4f9bba95c255407",
+    "bytes": 15743
+  },
+  "artifact": {
+    "sha256": "f682fb1ecc00958e7c5e5f20f5fef7d34c8512b1080a85eb8fe012d0493eac67",
+    "bytes": 906262
+  }
+}

@@ -1,0 +1,17 @@
+{
+  "schemaVersion": 1,
+  "receiptId": "da16b7ba-289d-4bdf-aea6-2158d07c5b64",
+  "status": "current",
+  "command": "deliver",
+  "type": "workflow",
+  "input": "C:\\Users\\domingo munoz\\Downloads\\sistema trabajos\\sistema-trabajos\\.archify\\workflow-sistema-trabajos-20261117-134436\\candidate.json",
+  "output": "C:\\Users\\domingo munoz\\Downloads\\sistema trabajos\\sistema-trabajos\\.archify\\workflow-sistema-trabajos-20261117-134436\\sistema-trabajos.html",
+  "specification": {
+    "sha256": "deabe182c047b63716d917346001b765ecf1d21551faef5ac09f45a8025805ea",
+    "bytes": 11625
+  },
+  "artifact": {
+    "sha256": "32f4706519d244117475241d2df10e54ace6d82a39efb7610bb2f06d16e204da",
+    "bytes": 865427
+  }
+}

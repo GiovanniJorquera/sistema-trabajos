@@ -1,0 +1,102 @@
+{
+  "schemaVersion": 1,
+  "ok": true,
+  "command": "finalize",
+  "status": "pass",
+  "type": "erd",
+  "quality": "standard",
+  "specification": {
+    "path": "C:\\Users\\domingo munoz\\Downloads\\sistema trabajos\\sistema-trabajos\\.archify\\erd-base-de-datos-20261117-133800\\candidate.json",
+    "sha256": "984d62d1f4c66f063f01c2563620945a396a5d39f58eb477f4f9bba95c255407",
+    "bytes": 15743
+  },
+  "artifact": {
+    "path": "C:\\Users\\domingo munoz\\Downloads\\sistema trabajos\\sistema-trabajos\\.archify\\erd-base-de-datos-20261117-133800\\base-de-datos.html",
+    "sha256": "f682fb1ecc00958e7c5e5f20f5fef7d34c8512b1080a85eb8fe012d0493eac67",
+    "bytes": 906262
+  },
+  "gates": {
+    "validate": "pass",
+    "deliver": "pass",
+    "check": "pass",
+    "browser-check": "pass"
+  },
+  "diagnostics": [],
+  "diagnosticSummary": {
+    "total": 0,
+    "shown": 0,
+    "truncated": false
+  },
+  "evidence": {
+    "receipt": "C:\\Users\\domingo munoz\\Downloads\\sistema trabajos\\sistema-trabajos\\.archify\\erd-base-de-datos-20261117-133800\\base-de-datos.finalize.json",
+    "summaryReceipt": "C:\\Users\\domingo munoz\\Downloads\\sistema trabajos\\sistema-trabajos\\.archify\\erd-base-de-datos-20261117-133800\\base-de-datos.finalize-summary.json",
+    "browserCheckReceipt": "C:\\Users\\domingo munoz\\Downloads\\sistema trabajos\\sistema-trabajos\\.archify\\erd-base-de-datos-20261117-133800\\base-de-datos.browser-check.json"
+  },
+  "update": {
+    "status": "current",
+    "installedVersion": "3.2.0",
+    "availableVersion": "3.2.0",
+    "releaseNotes": null,
+    "checkedAt": "2026-11-17T13:46:50.277Z",
+    "source": "cache",
+    "noticeRequired": false,
+    "noticeText": null
+  },
+  "visualReview": "not-requested",
+  "durationMs": 9324,
+  "browserCheck": {
+    "requested": true,
+    "ran": true
+  },
+  "visualReviewRecommendation": {
+    "action": "inspect-route-readability",
+    "signals": {
+      "routesOverSuggestedBends": 3,
+      "routesOverSuggestedStretch": 2
+    },
+    "reason": "Automated gates passed, but crossings or detours still need perceptual review before claiming visual quality.",
+    "affectedRoutes": {
+      "crossings": [],
+      "detours": [
+        {
+          "relationship": {
+            "id": "importaciones_usuario",
+            "from": "importaciones",
+            "to": "usuarios",
+            "label": "cargado por",
+            "collectionIndex": 8,
+            "artifactIndex": 9
+          },
+          "bends": 6,
+          "stretch": 1.621
+        },
+        {
+          "relationship": {
+            "id": "historial_usuario",
+            "from": "historial_cambios",
+            "to": "usuarios",
+            "label": "autor",
+            "collectionIndex": 11,
+            "artifactIndex": 12
+          },
+          "bends": 4,
+          "stretch": 1.331
+        },
+        {
+          "relationship": {
+            "id": "auditoria_usuario",
+            "from": "auditoria_operaciones",
+            "to": "usuarios",
+            "label": "operador",
+            "collectionIndex": 12,
+            "artifactIndex": 13
+          },
+          "bends": 4,
+          "stretch": 1.564
+        }
+      ],
+      "truncated": false
+    },
+    "repair": "Advisory only: this mode places or routes these relationships itself. Report them; do not remove relationships or meaning to reduce crossings."
+  }
+}

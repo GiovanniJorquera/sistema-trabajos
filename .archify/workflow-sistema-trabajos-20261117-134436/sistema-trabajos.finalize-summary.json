@@ -1,0 +1,51 @@
+{
+  "schemaVersion": 1,
+  "ok": true,
+  "command": "finalize",
+  "status": "pass",
+  "type": "workflow",
+  "quality": "showcase",
+  "specification": {
+    "path": "C:\\Users\\domingo munoz\\Downloads\\sistema trabajos\\sistema-trabajos\\.archify\\workflow-sistema-trabajos-20261117-134436\\candidate.json",
+    "sha256": "deabe182c047b63716d917346001b765ecf1d21551faef5ac09f45a8025805ea",
+    "bytes": 11625
+  },
+  "artifact": {
+    "path": "C:\\Users\\domingo munoz\\Downloads\\sistema trabajos\\sistema-trabajos\\.archify\\workflow-sistema-trabajos-20261117-134436\\sistema-trabajos.html",
+    "sha256": "32f4706519d244117475241d2df10e54ace6d82a39efb7610bb2f06d16e204da",
+    "bytes": 865427
+  },
+  "gates": {
+    "validate": "pass",
+    "deliver": "pass",
+    "check": "pass",
+    "browser-check": "pass"
+  },
+  "diagnostics": [],
+  "diagnosticSummary": {
+    "total": 0,
+    "shown": 0,
+    "truncated": false
+  },
+  "evidence": {
+    "receipt": "C:\\Users\\domingo munoz\\Downloads\\sistema trabajos\\sistema-trabajos\\.archify\\workflow-sistema-trabajos-20261117-134436\\sistema-trabajos.finalize.json",
+    "summaryReceipt": "C:\\Users\\domingo munoz\\Downloads\\sistema trabajos\\sistema-trabajos\\.archify\\workflow-sistema-trabajos-20261117-134436\\sistema-trabajos.finalize-summary.json",
+    "browserCheckReceipt": "C:\\Users\\domingo munoz\\Downloads\\sistema trabajos\\sistema-trabajos\\.archify\\workflow-sistema-trabajos-20261117-134436\\sistema-trabajos.browser-check.json"
+  },
+  "update": {
+    "status": "current",
+    "installedVersion": "3.2.0",
+    "availableVersion": "3.2.0",
+    "releaseNotes": null,
+    "checkedAt": "2026-11-17T13:46:50.277Z",
+    "source": "cache",
+    "noticeRequired": false,
+    "noticeText": null
+  },
+  "visualReview": "not-requested",
+  "durationMs": 9284,
+  "browserCheck": {
+    "requested": true,
+    "ran": true
+  }
+}
