@@ -1,6 +1,5 @@
-
 const express = require("express");
-const pool = require("../config/database");
+const personalRepository = require("../repositories/personal.repository");
 const {
     verificarToken,
     permitirRoles
@@ -13,39 +12,16 @@ const router = express.Router();
 // ======================================
 
 // GET: consultar todas las cuadrillas
-router.get("/cuadrillas", verificarToken, async (req, res) => {
+router.get("/cuadrillas", verificarToken, async (_req, res, next) => {
     try {
-        const [rows] = await pool.query(`
-            SELECT
-                c.id,
-                c.nombre,
-                c.activa,
-                c.created_at,
-                COUNT(t.id) AS total_trabajadores
-            FROM cuadrillas c
-            LEFT JOIN trabajadores t
-                ON t.cuadrilla_id = c.id
-                AND t.activo = TRUE
-            GROUP BY
-                c.id,
-                c.nombre,
-                c.activa,
-                c.created_at
-            ORDER BY c.nombre ASC
-        `);
-
+        const rows = await personalRepository.listarCuadrillas();
         res.json({
             success: true,
             total: rows.length,
             data: rows
         });
     } catch (error) {
-        console.error(error);
-
-        res.status(500).json({
-            success: false,
-            message: "Error al consultar las cuadrillas"
-        });
+        next(error);
     }
 });
 
@@ -54,52 +30,51 @@ router.post(
     "/cuadrillas",
     verificarToken,
     permitirRoles("ADMIN"),
-    async (req, res) => {
-    try {
-        const { nombre } = req.body;
-
-        if (!nombre || !nombre.trim()) {
-            return res.status(400).json({
-                success: false,
-                message: "El nombre de la cuadrilla es obligatorio"
+    async (req, res, next) => {
+        try {
+            const nueva = await personalRepository.crearCuadrilla(req.body);
+            res.status(201).json({
+                success: true,
+                message: "Cuadrilla creada correctamente",
+                data: nueva
             });
-        }
-
-        const nombreLimpio = nombre.trim();
-
-        const [existentes] = await pool.query(
-            "SELECT id FROM cuadrillas WHERE nombre = ?",
-            [nombreLimpio]
-        );
-
-        if (existentes.length > 0) {
-            return res.status(409).json({
-                success: false,
-                message: "Ya existe una cuadrilla con ese nombre"
-            });
-        }
-
-        const [result] = await pool.query(
-            "INSERT INTO cuadrillas (nombre) VALUES (?)",
-            [nombreLimpio]
-        );
-
-        res.status(201).json({
-            success: true,
-            message: "Cuadrilla creada correctamente",
-            data: {
-                id: result.insertId,
-                nombre: nombreLimpio
+        } catch (error) {
+            if (error.status) {
+                return res.status(error.status).json({
+                    success: false,
+                    message: error.message
+                });
             }
-        });
-    } catch (error) {
-        console.error(error);
-
-        res.status(500).json({
-            success: false,
-            message: "Error al crear la cuadrilla"
-        });
+            next(error);
+        }
     }
+);
+
+// PUT: actualizar una cuadrilla (nombre, lider_id, activa)
+router.put(
+    "/cuadrillas/:id",
+    verificarToken,
+    permitirRoles("ADMIN"),
+    async (req, res, next) => {
+        try {
+            const actualizada = await personalRepository.actualizarCuadrilla(
+                req.params.id,
+                req.body
+            );
+            res.json({
+                success: true,
+                message: "Cuadrilla actualizada correctamente",
+                data: actualizada
+            });
+        } catch (error) {
+            if (error.status) {
+                return res.status(error.status).json({
+                    success: false,
+                    message: error.message
+                });
+            }
+            next(error);
+        }
     }
 );
 
@@ -108,123 +83,70 @@ router.post(
 // ======================================
 
 // GET: consultar todos los trabajadores
-router.get("/trabajadores", verificarToken, async (req, res) => {
+router.get("/trabajadores", verificarToken, async (_req, res, next) => {
     try {
-        const [rows] = await pool.query(`
-            SELECT
-                t.id,
-                t.rut AS codigo,
-                t.nombre,
-                t.activo,
-                t.cuadrilla_id,
-                c.nombre AS cuadrilla
-            FROM trabajadores t
-            LEFT JOIN cuadrillas c
-                ON c.id = t.cuadrilla_id
-            ORDER BY t.nombre ASC
-        `);
-
+        const rows = await personalRepository.listarTrabajadores();
         res.json({
             success: true,
             total: rows.length,
             data: rows
         });
     } catch (error) {
-        console.error(error);
-
-        res.status(500).json({
-            success: false,
-            message: "Error al consultar los trabajadores"
-        });
+        next(error);
     }
 });
+
+// PUT: asignar o cambiar trabajador de cuadrilla
+router.put(
+    "/trabajadores/:id/cuadrilla",
+    verificarToken,
+    permitirRoles("ADMIN"),
+    async (req, res, next) => {
+        try {
+            const { cuadrilla_id } = req.body;
+            const resultado = await personalRepository.asignarTrabajadorCuadrilla(
+                req.params.id,
+                cuadrilla_id
+            );
+            res.json({
+                success: true,
+                message: "Cuadrilla del trabajador actualizada",
+                data: resultado
+            });
+        } catch (error) {
+            if (error.status) {
+                return res.status(error.status).json({
+                    success: false,
+                    message: error.message
+                });
+            }
+            next(error);
+        }
+    }
+);
 
 // POST: crear un trabajador
 router.post(
     "/trabajadores",
     verificarToken,
     permitirRoles("ADMIN"),
-    async (req, res) => {
-    try {
-        const { codigo, nombre, cuadrilla_id } = req.body;
-
-        if (!nombre || !nombre.trim()) {
-            return res.status(400).json({
-                success: false,
-                message: "El nombre es obligatorio"
+    async (req, res, next) => {
+        try {
+            const nuevo = await personalRepository.crearTrabajador(req.body);
+            res.status(201).json({
+                success: true,
+                message: "Trabajador creado correctamente",
+                data: nuevo
             });
-        }
-
-        const nombreLimpio = nombre.trim();
-        const codigoLimpio = codigo
-            ? codigo.trim()
-            : null;
-
-        if (codigoLimpio) {
-            const [existentes] = await pool.query(
-                "SELECT id FROM trabajadores WHERE rut = ?",
-                [codigoLimpio]
-            );
-
-            if (existentes.length > 0) {
-                return res.status(409).json({
+        } catch (error) {
+            if (error.status) {
+                return res.status(error.status).json({
                     success: false,
-                    message: "Ese código ya está registrado"
+                    message: error.message
                 });
             }
+            next(error);
         }
-
-        let cuadrillaId = cuadrilla_id ?? null;
-
-        if (cuadrillaId !== null) {
-            cuadrillaId = Number(cuadrillaId);
-
-            if (!Number.isInteger(cuadrillaId) ||
-                cuadrillaId <= 0) {
-                return res.status(400).json({
-                    success: false,
-                    message: "El ID de cuadrilla no es válido"
-                });
-            }
-
-            const [cuadrillas] = await pool.query(
-                "SELECT id FROM cuadrillas WHERE id = ? AND activa = TRUE",
-                [cuadrillaId]
-            );
-
-            if (cuadrillas.length === 0) {
-                return res.status(400).json({
-                    success: false,
-                    message: "La cuadrilla no existe o está inactiva"
-                });
-            }
-        }
-
-        const [result] = await pool.query(
-            `INSERT INTO trabajadores
-                (rut, nombre, cuadrilla_id)
-             VALUES (?, ?, ?)`,
-            [codigoLimpio, nombreLimpio, cuadrillaId]
-        );
-
-        res.status(201).json({
-            success: true,
-            message: "Trabajador creado correctamente",
-            data: {
-                id: result.insertId,
-                codigo: codigoLimpio,
-                nombre: nombreLimpio,
-                cuadrilla_id: cuadrillaId
-            }
-        });
-    } catch (error) {
-        console.error(error);
-
-        res.status(500).json({
-            success: false,
-            message: "Error al crear el trabajador"
-        });
-    }
     }
 );
 

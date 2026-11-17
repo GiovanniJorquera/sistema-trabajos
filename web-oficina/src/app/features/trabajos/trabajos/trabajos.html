@@ -1,110 +1,905 @@
-<header class="topbar">
-	<div class="brand">Sistema de Trabajos</div>
-	<div class="session" *ngIf="usuarioActual">
-		<span>{{ usuarioActual.nombre_usuario || 'Usuario' }}</span>
-		<span class="role">{{ usuarioActual.rol }}</span>
-		<a *ngIf="usuarioActual.rol === 'ADMIN'" routerLink="/importar" class="btn btn-outline-warning btn-sm">Importar Excel</a>
-		<button type="button" class="btn btn-outline-light btn-sm" (click)="cerrarSesion()">
-			Cerrar sesión
-		</button>
-	</div>
-</header>
+<!-- Ventana Principal Estilo macOS Sequoia -->
+<div class="apple-window-frame">
 
-<main class="workspace">
-	<div class="heading-row">
-		<div>
-			<p class="eyebrow">OPERACIONES</p>
-			<h1>Gestión de trabajos</h1>
-		</div>
-		<span class="result-count" *ngIf="!cargando">{{ totalTrabajos }} resultados</span>
-	</div>
+  <!-- Barra Superior de Ventana (macOS Titlebar con Glassmorphism) -->
+  <header class="apple-glass-titlebar">
+    <!-- Semáforo de Ventana macOS & Marca -->
+    <div class="window-left-brand">
+      <div class="brand-item">
+        <div class="brand-icon-gradient">
+          <svg class="brand-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"
+            stroke-linecap="round" stroke-linejoin="round">
+            <path d="M12 2v20M17 5H9.5a3.5 3.5 0 0 0 0 7h5a3.5 3.5 0 0 1 0 7H6" />
+          </svg>
+        </div>
+        <span class="brand-name">Sistema Trabajos</span>
+        <span class="brand-tag">HIG 2026</span>
+      </div>
+    </div>
 
-	<section class="filters" aria-label="Filtros de trabajos">
-		<div class="field">
-			<label for="fechaDesde">Fecha desde</label>
-			<input id="fechaDesde" type="date" [(ngModel)]="filtros.fecha_desde">
-		</div>
-		<div class="field">
-			<label for="fechaHasta">Fecha hasta</label>
-			<input id="fechaHasta" type="date" [(ngModel)]="filtros.fecha_hasta">
-		</div>
-		<div class="field" *ngIf="usuarioActual?.rol === 'ADMIN'">
-			<label for="cuadrilla">Cuadrilla</label>
-			<input id="cuadrilla" type="text" placeholder="Nombre, ID o código" [(ngModel)]="filtros.cuadrilla_id">
-		</div>
-		<div class="filter-actions">
-			<button type="button" class="btn btn-primary" (click)="cambiarFiltros()">Filtrar</button>
-			<button type="button" class="btn btn-light" (click)="limpiarFiltros()">Limpiar</button>
-		</div>
-	</section>
+    <!-- Buscador Central Tipo Spotlight (⌘K) -->
+    <div class="window-search-center">
+      <div class="search-input-wrapper">
+        <svg class="search-lens-svg" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+          <circle cx="11" cy="11" r="8" stroke-width="2"></circle>
+          <path d="m21 21-4.3-4.3" stroke-width="2" stroke-linecap="round"></path>
+        </svg>
+        <input type="text" placeholder="Buscar aviso, cuenta contrato, dirección o cuadrilla... (Presiona Enter)"
+          class="apple-spotlight-input" [(ngModel)]="textoBusqueda" (keydown.enter)="cambiarFiltros()" />
+        <button *ngIf="textoBusqueda" type="button" class="search-clear-cross" (click)="limpiarBusqueda()"
+          title="Limpiar">✕</button>
+        <div class="kbd-badge" *ngIf="!textoBusqueda">
+          <kbd class="kbd-key">Enter ↵</kbd>
+        </div>
+      </div>
+    </div>
 
-	<nav class="tabs" aria-label="Vistas de trabajos">
-		<button
-			type="button"
-			*ngFor="let vista of vistas"
-			[class.active]="vistaActual === vista.clave"
-			[class]="'tab tab-' + vista.color"
-			(click)="cambiarVista(vista.clave)">
-			<span class="tab-dot"></span>{{ vista.etiqueta }}
-			<span *ngIf="conteos" class="tab-count">{{ conteos[vista.clave] ?? 0 }}</span>
-		</button>
-	</nav>
+    <!-- Acciones Derechas: Estado de Conexión & Perfil de Usuario -->
+    <div class="window-right-actions">
+      <div class="live-sync-pill">
+        <span class="pulse-green-dot"></span>
+        <span>Conectado</span>
+      </div>
+      <div class="titlebar-divider"></div>
+      <div class="user-profile-badge">
+        <div class="user-avatar-circle">
+          {{ (usuarioActual?.nombre_usuario || 'U').charAt(0).toUpperCase() }}
+        </div>
+        <div class="user-text-col">
+          <div class="user-display-name">{{ usuarioActual?.nombre_usuario || 'Admin Central' }}</div>
+          <span class="user-display-role">{{ usuarioActual?.rol || 'Supervisor' }}</span>
+        </div>
+      </div>
+    </div>
+  </header>
 
-	<div *ngIf="mensajeError" class="alert alert-danger">{{ mensajeError }}</div>
+  <!-- Contenedor de Cuerpo: Barra Lateral + Espacio de Trabajo -->
+  <div class="apple-window-body">
 
-	<section class="table-panel">
-		<div *ngIf="cargando" class="loading">Cargando trabajos...</div>
+    <!-- Barra Lateral Translúcida (macOS Sequoia Glass Sidebar) -->
+    <aside class="apple-sidebar-glass">
+      <div class="sidebar-sections-wrap">
 
-		<div *ngIf="!cargando && trabajos.length > 0" class="table-responsive">
-			<table class="table align-middle mb-0">
-				<thead>
-					<tr>
-						<th>ID</th>
-						<th>Fecha / hora</th>
-						<th>Tipo</th>
-						<th>Cuenta / dirección</th>
-						<th>Cuadrilla</th>
-						<th>Resultado</th>
-						<th>Acción</th>
-					</tr>
-				</thead>
-				<tbody>
-					<tr *ngFor="let trabajo of trabajos">
-						<td class="id-cell">#{{ trabajo.id }}</td>
-						<td>{{ trabajo.fecha | date:'dd/MM/yyyy' }}<small>{{ trabajo.hora }}</small></td>
-						<td><span class="type-label">{{ trabajo.tipo }}</span></td>
-						<td>{{ trabajo.cuenta_contrato || 'Sin cuenta' }}<small>{{ trabajo.direccion || 'Sin dirección' }}</small></td>
-						<td>{{ trabajo.cuadrilla_nombre || 'Sin cuadrilla' }}</td>
-						<td><span class="status" [class]="'status-' + (trabajo.resultado || 'sin-dato').toLowerCase()">{{ trabajo.resultado || 'Sin dato' }}</span></td>
-						<td>{{ trabajo.accion || trabajo.estado_plataforma || 'Sin acción' }}</td>
-					</tr>
-				</tbody>
-			</table>
-		</div>
+        <!-- Sección 1: Menú Principal Operativo -->
+        <div class="sidebar-group">
+          <div class="sidebar-section-title">Operaciones</div>
+          <nav class="sidebar-nav-list">
+            <a routerLink="/trabajos" class="sidebar-nav-btn active">
+              <svg class="nav-svg" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
+                  d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2m-3 7h3m-3 4h3m-6-4h.01M9 16h.01">
+                </path>
+              </svg>
+              <span>Trabajos en Terreno</span>
+              <span class="sidebar-counter-badge font-mono-sf" *ngIf="totalGeneral > 0">{{ totalGeneral }}</span>
+            </a>
+            <a *ngIf="usuarioActual?.rol === 'ADMIN'" routerLink="/importar" class="sidebar-nav-btn">
+              <svg class="nav-svg" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
+                  d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-8l-4-4m0 0L8 8m4-4v12"></path>
+              </svg>
+              <span>Importar Planilla</span>
+            </a>
+            <a *ngIf="usuarioActual?.rol === 'ADMIN'" routerLink="/usuarios" class="sidebar-nav-btn">
+              <svg class="nav-svg" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
+                  d="M17 20h5v-2a3 3 0 00-5.356-1.857M17 20H7m10 0v-2c0-.656-.126-1.283-.356-1.857M7 20H2v-2a3 3 0 015.356-1.857M7 20v-2c0-.656.126-1.283.356-1.857m0 0a5.002 5.002 0 019.288 0M15 7a3 3 0 11-6 0 3 3 0 016 0zm6 3a2 2 0 11-4 0 2 2 0 014 0zM7 10a2 2 0 11-4 0 2 2 0 014 0z">
+                </path>
+              </svg>
+              <span>Cuadrillas y Personal</span>
+            </a>
+          </nav>
+        </div>
 
-		<div *ngIf="!cargando && totalTrabajos > 0" class="pagination-controls">
-			<span class="page-range">
-				Mostrando {{ primerResultado }}–{{ ultimoResultado }} de {{ totalTrabajos }}
-			</span>
-			<label class="page-size">
-				Filas por página
-				<select [ngModel]="limite" (ngModelChange)="cambiarLimite($event)">
-					<option *ngFor="let opcion of opcionesLimite" [ngValue]="opcion">{{ opcion }}</option>
-				</select>
-			</label>
-			<div class="page-buttons">
-				<button type="button" class="btn btn-light btn-sm" [disabled]="offset === 0 || cargando" (click)="paginaAnterior()">
-					Anterior
-				</button>
-				<button type="button" class="btn btn-light btn-sm" [disabled]="offset + trabajos.length >= totalTrabajos || cargando" (click)="paginaSiguiente()">
-					Siguiente
-				</button>
-			</div>
-		</div>
+        <!-- Sección 2: Filtros del Sistema Nativos -->
+        <div class="sidebar-group">
+          <div class="sidebar-section-title">Filtros del Sistema</div>
+          <div class="sidebar-filter-list">
+            <button type="button" (click)="cambiarVista('ALL')" class="sidebar-filter-item"
+              [class.filter-item-active]="vistaActual === 'ALL'">
+              <span class="filter-item-left">
+                <span class="dot-system dot-blue"></span>
+                <span>Todos los trabajos</span>
+              </span>
+              <span class="font-mono-sf filter-count-badge">{{ totalGeneral }}</span>
+            </button>
+            <button type="button" (click)="cambiarVista('PENDIENTES')" class="sidebar-filter-item"
+              [class.filter-item-active]="vistaActual === 'PENDIENTES'">
+              <span class="filter-item-left">
+                <span class="dot-system dot-amber"></span>
+                <span>Pendientes por ruta</span>
+              </span>
+              <span class="font-mono-sf filter-count-badge text-amber font-semibold">{{ conteos?.['PENDIENTES'] ?? 0
+                }}</span>
+            </button>
+            <button type="button" (click)="cambiarVista('CORTE')" class="sidebar-filter-item"
+              [class.filter-item-active]="vistaActual === 'CORTE'">
+              <span class="filter-item-left">
+                <span class="dot-system dot-rose"></span>
+                <span>Cortes realizados</span>
+              </span>
+              <span class="font-mono-sf filter-count-badge text-rose font-semibold">{{ conteos?.['CORTE'] ?? 0 }}</span>
+            </button>
+            <button type="button" (click)="cambiarVista('REPOSICION')" class="sidebar-filter-item"
+              [class.filter-item-active]="vistaActual === 'REPOSICION'">
+              <span class="filter-item-left">
+                <span class="dot-system dot-emerald"></span>
+                <span>Reposiciones efectivas</span>
+              </span>
+              <span class="font-mono-sf filter-count-badge text-emerald font-semibold">{{ conteos?.['REPOSICION'] ?? 0
+                }}</span>
+            </button>
+            <button type="button" (click)="cambiarVista('FALLIDAS')" class="sidebar-filter-item"
+              [class.filter-item-active]="vistaActual === 'FALLIDAS'">
+              <span class="filter-item-left">
+                <span class="dot-system dot-slate"></span>
+                <span>Fallidas / Impedimentos</span>
+              </span>
+              <span class="font-mono-sf filter-count-badge text-slate font-semibold">{{ conteos?.['FALLIDAS'] ?? 0
+                }}</span>
+            </button>
+          </div>
+        </div>
 
-		<div *ngIf="!cargando && trabajos.length === 0" class="empty-state">
-			<h2>No se encontraron trabajos</h2>
-			<p>Prueba otra vista o ajusta el rango de fechas.</p>
-		</div>
-	</section>
-</main>
+        <!-- Sección 3: Resumen Operativo de Cuadrillas -->
+        <div class="sidebar-group">
+          <div class="sidebar-section-title">Cuadrillas Activas ({{ cuadrillasConCarga.length }})</div>
+          <div class="sidebar-cuadrillas-mini-list">
+            <div *ngFor="let c of cuadrillasConCarga | slice:0:5" class="cuadrilla-mini-card">
+              <div class="mini-header-row">
+                <span class="mini-name font-medium">{{ c.nombre }}</span>
+                <span class="mini-badge-load" [class.load-high]="c.trabajos_pendientes > 20"
+                  [class.load-mid]="c.trabajos_pendientes > 5 && c.trabajos_pendientes <= 20"
+                  [class.load-low]="c.trabajos_pendientes <= 5">
+                  {{ c.trabajos_pendientes }} pend
+                </span>
+              </div>
+              <span class="mini-leader font-mono-sf" *ngIf="c.lider_nombre"> {{ c.lider_nombre }}</span>
+            </div>
+          </div>
+        </div>
+
+      </div>
+
+      <!-- Pie de Barra Lateral: Botón de Cerrar Sesión -->
+      <div class="sidebar-bottom-actions">
+        <button type="button" (click)="cerrarSesion()" class="sidebar-btn-logout">
+          <svg class="logout-svg" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
+              d="M17 16l4-4m0 0l-4-4m4 4H7m6 4v1a3 3 0 01-3 3H6a3 3 0 01-3-3V7a3 3 0 013-3h4a3 3 0 013 3v1"></path>
+          </svg>
+          <span>Cerrar sesión</span>
+        </button>
+      </div>
+    </aside>
+
+    <!-- Espacio de Trabajo Principal (macOS Work Canvas) -->
+    <main class="apple-main-canvas">
+
+      <!-- Notificación Toast de Éxito o Error en Despacho Masivo -->
+      <div *ngIf="mensajeExitoMasivo" class="apple-toast-banner">
+        <div class="toast-content-pill">
+          <span class="toast-check-icon">✓</span>
+          <span class="toast-text">{{ mensajeExitoMasivo }}</span>
+        </div>
+      </div>
+      <div *ngIf="mensajeErrorMasivo" class="apple-toast-banner toast-banner-error">
+        <div class="toast-content-pill pill-error">
+          <span class="toast-error-icon">✕</span>
+          <span class="toast-text">{{ mensajeErrorMasivo }}</span>
+        </div>
+      </div>
+
+      <!-- Toast de Éxito de Exportación de Planilla de Cierre -->
+      <div *ngIf="mensajeExitoExportacion" class="apple-toast-banner toast-banner-export">
+        <div class="toast-content-pill pill-export font-mono-sf">
+          <span class="toast-check-icon">✓</span>
+          <span class="toast-text">{{ mensajeExitoExportacion }}</span>
+        </div>
+      </div>
+
+      <!-- Barra de Encabezado Superior del Tablero -->
+      <div class="apple-board-header">
+        <div class="header-titles-block">
+          <div class="eyebrow-category-tag font-mono-sf">GESTIÓN DE SERVICIOS EN TERRENO</div>
+          <h1 class="main-page-title">
+            {{ getNombreVistaActual() }}
+          </h1>
+          <p class="main-page-subtitle">
+            Monitoreo en tiempo real de cortes y reposiciones de gas para distribución urbana.
+          </p>
+        </div>
+
+        <!-- Indicador de Trabajos Seleccionados si hay activos -->
+        <div class="header-action-cluster" *ngIf="hayAlgunoSeleccionado()">
+          <span class="selection-counter-pill font-mono-sf">
+            {{ seleccionadosIds.size }} trabajos seleccionados
+          </span>
+          <button type="button" class="btn-header-dispatch font-mono-sf" (click)="abrirModalDespacho()">
+            ⚡ Despachar Cuadrilla...
+          </button>
+          <button type="button" class="btn-clear-selection-header" (click)="limpiarSeleccion()">
+            Deseleccionar
+          </button>
+        </div>
+
+        <!-- Acción Oficial de Exportación de Cierre (Issue 04) -->
+        <div class="header-action-cluster" *ngIf="!hayAlgunoSeleccionado()">
+          <button type="button" class="btn-header-export-cierre font-mono-sf" (click)="abrirModalExportar()">
+            <span class="export-icon-badge">📄</span>
+            <span>Exportar Planilla de Cierre (.xlsx)</span>
+            <span class="btn-sub-pill">19 Col.</span>
+          </button>
+        </div>
+      </div>
+
+      <!-- Alerta de Error si ocurre -->
+      <div *ngIf="mensajeError" class="apple-error-callout">
+        <svg class="alert-svg" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+          <circle cx="12" cy="12" r="10" stroke-width="2"></circle>
+          <line x1="12" y1="8" x2="12" y2="12" stroke-width="2"></line>
+          <line x1="12" y1="16" x2="12.01" y2="16" stroke-width="2"></line>
+        </svg>
+        <span>{{ mensajeError }}</span>
+      </div>
+
+      <!-- Rejilla Bento KPI (Tarjetas Glassmorphism Apple HIG) -->
+      <div class="apple-bento-kpis">
+        <!-- Tarjeta 1: Total -->
+        <div class="apple-card-kpi" [class.kpi-active-card]="vistaActual === 'ALL'" (click)="cambiarVista('ALL')">
+          <div class="kpi-head-row">
+            <span class="kpi-tag-label">TOTAL DISPONIBLE</span>
+            <div class="kpi-icon-square icon-square-blue">
+              <svg class="kpi-svg" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
+                  d="M9 19v-6a2 2 0 00-2-2H5a2 2 0 00-2 2v6a2 2 0 002 2h2a2 2 0 002-2zm0 0V9a2 2 0 012-2h2a2 2 0 012 2v10m-6 0a2 2 0 002 2h2a2 2 0 002-2m0 0V5a2 2 0 012-2h2a2 2 0 012 2v14a2 2 0 01-2 2h-2a2 2 0 01-2-2z">
+                </path>
+              </svg>
+            </div>
+          </div>
+          <div class="kpi-number-row">
+            <span class="kpi-number-val font-mono-sf">{{ totalGeneral }}</span>
+            <span class="kpi-meta-badge badge-green">+100% base</span>
+          </div>
+          <span class="kpi-subdesc">Planilla importada activa</span>
+        </div>
+
+        <!-- Tarjeta 2: Pendientes -->
+        <div class="apple-card-kpi" [class.kpi-active-card]="vistaActual === 'PENDIENTES'"
+          (click)="cambiarVista('PENDIENTES')">
+          <div class="kpi-head-row">
+            <span class="kpi-tag-label text-amber">PENDIENTES</span>
+            <div class="kpi-icon-square icon-square-amber">
+              <svg class="kpi-svg" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
+                  d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z"></path>
+              </svg>
+            </div>
+          </div>
+          <div class="kpi-number-row">
+            <span class="kpi-number-val font-mono-sf text-amber">{{ conteos?.['PENDIENTES'] ?? 0 }}</span>
+            <span class="kpi-meta-badge badge-amber">{{ getPorcentaje('PENDIENTES') }}% carga</span>
+          </div>
+          <span class="kpi-subdesc">En ruta / Planificación</span>
+        </div>
+
+        <!-- Tarjeta 3: Cortes -->
+        <div class="apple-card-kpi" [class.kpi-active-card]="vistaActual === 'CORTE'" (click)="cambiarVista('CORTE')">
+          <div class="kpi-head-row">
+            <span class="kpi-tag-label text-rose">CORTES EFECTIVOS</span>
+            <div class="kpi-icon-square icon-square-rose">
+              <svg class="kpi-svg" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
+                  d="M18.364 18.364A9 9 0 005.636 5.636m12.728 12.728A9 9 0 015.636 5.636m12.728 12.728L5.636 5.636">
+                </path>
+              </svg>
+            </div>
+          </div>
+          <div class="kpi-number-row">
+            <span class="kpi-number-val font-mono-sf text-rose">{{ conteos?.['CORTE'] ?? 0 }}</span>
+            <span class="kpi-meta-badge badge-rose">{{ getPorcentaje('CORTE') }}% ejecutado</span>
+          </div>
+          <span class="kpi-subdesc">Suministros intervenidos</span>
+        </div>
+
+        <!-- Tarjeta 4: Reposiciones -->
+        <div class="apple-card-kpi" [class.kpi-active-card]="vistaActual === 'REPOSICION'"
+          (click)="cambiarVista('REPOSICION')">
+          <div class="kpi-head-row">
+            <span class="kpi-tag-label text-emerald">REPOSICIONES</span>
+            <div class="kpi-icon-square icon-square-emerald">
+              <svg class="kpi-svg" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
+                  d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z"></path>
+              </svg>
+            </div>
+          </div>
+          <div class="kpi-number-row">
+            <span class="kpi-number-val font-mono-sf text-emerald">{{ conteos?.['REPOSICION'] ?? 0 }}</span>
+            <span class="kpi-meta-badge badge-emerald">{{ getPorcentaje('REPOSICION') }}% restituido</span>
+          </div>
+          <span class="kpi-subdesc">Restituciones al cliente</span>
+        </div>
+      </div>
+
+      <!-- Barra de Segmentos Nativos Apple (Segmented Control) y Filtros -->
+      <div class="apple-controls-toolbar">
+        <!-- Control Segmentado (Pill Switcher) -->
+        <div class="apple-segmented-cluster">
+          <button type="button" class="segment-btn" [class.segment-btn-active]="vistaActual === 'ALL'"
+            (click)="cambiarVista('ALL')">
+            Todos
+          </button>
+          <button type="button" class="segment-btn" [class.segment-btn-active]="vistaActual === 'PENDIENTES'"
+            (click)="cambiarVista('PENDIENTES')">
+            Pendientes
+          </button>
+          <button type="button" class="segment-btn" [class.segment-btn-active]="vistaActual === 'CORTE'"
+            (click)="cambiarVista('CORTE')">
+            Cortes
+          </button>
+          <button type="button" class="segment-btn" [class.segment-btn-active]="vistaActual === 'REPOSICION'"
+            (click)="cambiarVista('REPOSICION')">
+            Reposiciones
+          </button>
+          <button type="button" class="segment-btn" [class.segment-btn-active]="vistaActual === 'FALLIDAS'"
+            (click)="cambiarVista('FALLIDAS')">
+            Fallidas
+          </button>
+        </div>
+
+        <!-- Selectores Rápidos de Rango y Cuadrilla -->
+        <div class="apple-pickers-cluster">
+          <div class="picker-item-cuadrilla" *ngIf="usuarioActual?.rol === 'ADMIN'">
+            <input type="text" class="apple-select-input" placeholder="Filtrar cuadrilla..."
+              [(ngModel)]="filtros.cuadrilla_id" (keydown.enter)="cambiarFiltros()" />
+          </div>
+          <div class="picker-date-item">
+            <input type="date" class="apple-date-input" [(ngModel)]="filtros.fecha_desde" (change)="cambiarFiltros()"
+              title="Fecha inicial">
+            <span class="date-sep-dash">-</span>
+            <input type="date" class="apple-date-input" [(ngModel)]="filtros.fecha_hasta" (change)="cambiarFiltros()"
+              title="Fecha final">
+          </div>
+          <button type="button" class="btn-clear-apple-filters"
+            *ngIf="filtros.fecha_desde || filtros.fecha_hasta || filtros.cuadrilla_id || textoBusqueda"
+            (click)="limpiarFiltros()">
+            Restablecer
+          </button>
+        </div>
+      </div>
+
+      <!-- Espacio Dividido: Tarjeta Inset de Tabla + Inspector Lateral macOS -->
+      <div class="apple-split-view-container" [class.inspector-open]="trabajoSeleccionado">
+
+        <!-- Tarjeta Inset de la Tabla -->
+        <div class="apple-table-inset-card">
+
+          <!-- Estado de Carga -->
+          <div *ngIf="cargando" class="apple-loading-overlay">
+            <div class="apple-spinner-ring"></div>
+            <span class="loading-text">Cargando registros...</span>
+          </div>
+
+          <!-- Estado Vacío -->
+          <div *ngIf="!cargando && trabajosFiltrados.length === 0" class="apple-table-empty">
+            <div class="empty-icon-bubble">🔍</div>
+            <div class="empty-title-text">No se encontraron trabajos</div>
+            <div class="empty-subtitle-text">Prueba cambiando el término de búsqueda o la categoría seleccionada.</div>
+          </div>
+
+          <!-- Tabla de Datos -->
+          <div *ngIf="!cargando && trabajosFiltrados.length > 0" class="apple-scroll-table-box">
+            <table class="apple-mac-table">
+              <thead>
+                <tr>
+                  <!-- Checkbox Maestro de Selección Múltiple -->
+                  <th class="th-check">
+                    <input type="checkbox" class="apple-mac-checkbox" [checked]="estanTodosSeleccionados()"
+                      (change)="toggleSeleccionarTodos()" title="Seleccionar todos los visibles" />
+                  </th>
+                  <th class="th-aviso">AVISO & ID</th>
+                  <th class="th-tipo">TIPO</th>
+                  <th class="th-suministro">CUENTA CONTRATO & DIRECCIÓN</th>
+                  <th class="th-comuna">COMUNA</th>
+                  <th class="th-cuadrilla">CUADRILLA ASIGNADA</th>
+                  <th class="th-resultado">RESULTADO</th>
+                  <th class="th-arrow"></th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr *ngFor="let t of trabajosFiltrados" class="apple-mac-row"
+                  [class.row-active]="trabajoSeleccionado?.id === t.id"
+                  [class.row-selected]="seleccionadosIds.has(t.id)" (click)="seleccionarTrabajo(t)">
+
+                  <!-- Checkbox Individual de Fila -->
+                  <td class="td-check" (click)="$event.stopPropagation()">
+                    <input type="checkbox" class="apple-mac-checkbox" [checked]="seleccionadosIds.has(t.id)"
+                      (change)="toggleSeleccion(t.id, $event)" [title]="'Marcar aviso ' + t.aviso" />
+                  </td>
+
+                  <!-- Aviso & ID -->
+                  <td class="td-aviso">
+                    <div class="aviso-id-cluster">
+                      <span class="aviso-code font-mono-sf">{{ t.aviso || 'S/A' }}</span>
+                      <span class="id-tag font-mono-sf">#{{ t.id }}</span>
+                    </div>
+                    <span class="date-subline font-mono-sf">{{ t.fecha | date:'dd/MM/yyyy' }} • {{ t.hora || '--:--'
+                      }}</span>
+                  </td>
+
+                  <!-- Tipo -->
+                  <td class="td-tipo">
+                    <span class="apple-tag-pill" [class.tag-corte]="t.tipo === 'CORTE'"
+                      [class.tag-repo]="t.tipo === 'REPOSICION'">
+                      {{ t.tipo }}
+                    </span>
+                  </td>
+
+                  <!-- Cuenta & Dirección -->
+                  <td class="td-suministro">
+                    <span class="contract-num font-mono-sf">{{ t.cuenta_contrato || 'Sin cuenta' }}</span>
+                    <span class="address-desc" [title]="t.direccion">{{ t.direccion || 'Sin dirección registrada'
+                      }}</span>
+                  </td>
+
+                  <!-- Comuna -->
+                  <td class="td-comuna">
+                    <span class="comuna-pill">{{ t.comuna || 'N/A' }}</span>
+                  </td>
+
+                  <!-- Cuadrilla -->
+                  <td class="td-cuadrilla">
+                    <div class="cuadrilla-cell-wrap">
+                      <span class="cuadrilla-bubble" [class.cuadrilla-unassigned]="!t.cuadrilla_nombre">
+                        {{ t.cuadrilla_nombre || 'Sin asignar' }}
+                      </span>
+                      <span class="cuadrilla-leader-sub" *ngIf="t.cuadrilla_lider_nombre">
+                        {{ t.cuadrilla_lider_nombre }}
+                      </span>
+                    </div>
+                  </td>
+
+                  <!-- Resultado -->
+                  <td class="td-resultado">
+                    <span class="apple-status-badge" [class]="'badge-' + (t.resultado || 'pendiente').toLowerCase()">
+                      <span class="dot-indicator"></span>
+                      <span>{{ t.resultado || 'PENDIENTE' }}</span>
+                    </span>
+                  </td>
+
+                  <!-- Indicador Chevron -->
+                  <td class="td-arrow">
+                    <button type="button" class="btn-row-chevron"
+                      [class.chevron-active]="trabajoSeleccionado?.id === t.id" title="Ver detalle">
+                      ›
+                    </button>
+                  </td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+
+          <!-- Paginador Estilo Apple -->
+          <div class="apple-table-footer-bar" *ngIf="!cargando && totalTrabajos > 0">
+            <div class="footer-summary-label">
+              Mostrando <strong class="font-mono-sf">{{ trabajosFiltrados.length }}</strong> de <strong
+                class="font-mono-sf">{{ totalTrabajos }}</strong> trabajos
+              <span *ngIf="hayAlgunoSeleccionado()" class="selected-batch-inline">
+                ({{ seleccionadosIds.size }} marcados)
+              </span>
+            </div>
+
+            <div class="footer-pagination-cluster">
+              <label class="page-limit-selector">
+                <span>Filas:</span>
+                <select class="select-apple-rows" [ngModel]="limite" (ngModelChange)="cambiarLimite($event)">
+                  <option [ngValue]="25">25</option>
+                  <option [ngValue]="50">50</option>
+                  <option [ngValue]="100">100</option>
+                </select>
+              </label>
+
+              <div class="btn-group-pager">
+                <button type="button" class="pager-nav-btn" [disabled]="offset === 0 || cargando"
+                  (click)="paginaAnterior()">
+                  ‹
+                </button>
+                <span class="pager-current-page font-mono-sf">{{ currentPage }}</span>
+                <button type="button" class="pager-nav-btn" [disabled]="offset + limite >= totalTrabajos || cargando"
+                  (click)="paginaSiguiente()">
+                  ›
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- ======================================================================
+             INSPECTOR LATERAL INDIVIDUAL macOS (Detalle + Asignación Individual)
+             ====================================================================== -->
+        <aside class="apple-inspector-drawer" *ngIf="trabajoSeleccionado">
+
+          <!-- Encabezado del Inspector -->
+          <div class="inspector-drawer-head">
+            <div class="head-info-col">
+              <span class="head-eyebrow">INSPECTOR DE TRABAJO</span>
+              <div class="head-title-row">
+                <span class="head-main-id font-mono-sf">#{{ trabajoSeleccionado.id }} • {{ trabajoSeleccionado.aviso
+                  }}</span>
+                <span class="apple-tag-pill" [class.tag-corte]="trabajoSeleccionado.tipo === 'CORTE'"
+                  [class.tag-repo]="trabajoSeleccionado.tipo === 'REPOSICION'">
+                  {{ trabajoSeleccionado.tipo }}
+                </span>
+              </div>
+            </div>
+            <button type="button" class="btn-close-inspector" (click)="cerrarDetalle()" title="Cerrar inspector">
+              ✕
+            </button>
+          </div>
+
+          <!-- Contenido en Tarjetas Inset Agrupadas -->
+          <div class="inspector-scroll-area">
+
+            <!-- Tarjeta 1: Asignación y Reasignación de Cuadrilla (Apple Inset Grouped) -->
+            <div class="inset-grouped-card highlight-card-assignment">
+              <span class="grouped-section-title">ASIGNACIÓN DE CUADRILLA</span>
+
+              <div class="grouped-data-item">
+                <span class="item-label">Cuadrilla Asignada:</span>
+                <span class="item-value font-semibold">{{ trabajoSeleccionado.cuadrilla_nombre || 'Sin asignar'
+                  }}</span>
+              </div>
+
+              <div class="grouped-data-item" *ngIf="trabajoSeleccionado.cuadrilla_lider_nombre">
+                <span class="item-label">Jefe de Cuadrilla:</span>
+                <span class="item-value leader-highlight-val"> {{ trabajoSeleccionado.cuadrilla_lider_nombre }}</span>
+              </div>
+
+              <!-- Selector Directo con Líder de Cuadrilla -->
+              <div class="assignment-input-group">
+                <label class="assignment-field-label">Designar / Transferir Cuadrilla:</label>
+                <div class="apple-select-wrapper">
+                  <select class="apple-select-input-full" [(ngModel)]="cuadrillaSeleccionadaIndividual">
+                    <option [ngValue]="null">-- Sin asignar (Desasignar) --</option>
+                    <option *ngFor="let c of cuadrillasConCarga" [ngValue]="c.id">
+                      Cuadrilla: {{ c.nombre }} (Líder: {{ c.lider_nombre || 'Sin líder' }}) • {{
+                      c.trabajos_pendientes }} pend
+                    </option>
+                  </select>
+                </div>
+
+                <button type="button" class="btn-save-assignment" [disabled]="guardandoIndividual"
+                  (click)="guardarAsignacionIndividual()">
+                  <span *ngIf="!guardandoIndividual">Guardar Asignación</span>
+                  <span *ngIf="guardandoIndividual">Actualizando...</span>
+                </button>
+
+                <div *ngIf="mensajeExitoIndividual" class="assignment-success-pill font-mono-sf">
+                  <span class="success-dot"></span>
+                  <span>{{ mensajeExitoIndividual }}</span>
+                </div>
+                <div *ngIf="mensajeErrorIndividual" class="assignment-error-pill font-mono-sf">
+                  <span class="error-dot">✕</span>
+                  <span>{{ mensajeErrorIndividual }}</span>
+                </div>
+              </div>
+            </div>
+
+            <!-- Tarjeta 2: Estado y Resolución -->
+            <div class="inset-grouped-card">
+              <span class="grouped-section-title">ESTADO Y RESOLUCIÓN</span>
+              <div class="grouped-data-item">
+                <span class="item-label">Resultado Oficial:</span>
+                <span class="apple-status-badge"
+                  [class]="'badge-' + (trabajoSeleccionado.resultado || 'pendiente').toLowerCase()">
+                  <span class="dot-indicator"></span>
+                  <span>{{ trabajoSeleccionado.resultado || 'PENDIENTE' }}</span>
+                </span>
+              </div>
+              <div class="grouped-data-item">
+                <span class="item-label">Detalle de Acción:</span>
+                <span class="item-value font-medium">{{ trabajoSeleccionado.accion ||
+                  trabajoSeleccionado.estado_plataforma || 'Sin acción informada' }}</span>
+              </div>
+            </div>
+
+            <!-- Tarjeta 3: Suministro de Gas -->
+            <div class="inset-grouped-card">
+              <span class="grouped-section-title">SUMINISTRO DE GAS</span>
+              <div class="grouped-data-item">
+                <span class="item-label">N° de Aviso:</span>
+                <span class="item-value font-mono-sf font-semibold">{{ trabajoSeleccionado.aviso || 'N/A' }}</span>
+              </div>
+              <div class="grouped-data-item">
+                <span class="item-label">Cuenta Contrato:</span>
+                <span class="item-value font-mono-sf font-semibold">{{ trabajoSeleccionado.cuenta_contrato || 'N/A'
+                  }}</span>
+              </div>
+              <div class="grouped-address-wrap">
+                <span class="item-label">Dirección:</span>
+                <span class="address-full-text">{{ trabajoSeleccionado.direccion || 'Sin dirección registrada' }}</span>
+                <span class="comuna-highlight" *ngIf="trabajoSeleccionado.comuna">{{ trabajoSeleccionado.comuna
+                  }}</span>
+              </div>
+            </div>
+
+            <!-- Tarjeta 4: Horario Programado -->
+            <div class="inset-grouped-card">
+              <span class="grouped-section-title">PLANIFICACIÓN</span>
+              <div class="grouped-data-item">
+                <span class="item-label">Horario programado:</span>
+                <span class="item-value font-mono-sf">{{ trabajoSeleccionado.fecha | date:'dd/MM/yyyy' }} • {{
+                  trabajoSeleccionado.hora || '--:--' }}</span>
+              </div>
+            </div>
+
+            <!-- Botones de Acción Rápida -->
+            <div class="inspector-action-cluster">
+              <button type="button" class="btn-action-copy-aviso" (click)="copiarAviso(trabajoSeleccionado)">
+                <svg class="btn-svg" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                  <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
+                    d="M8 5H6a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2v-1M8 5a2 2 0 002 2h2a2 2 0 002-2M8 5a2 2 0 012-2h2a2 2 0 012 2m0 0h2a2 2 0 012 2v3m2 4H10m0 0l3-3m-3 3l3 3">
+                  </path>
+                </svg>
+                <span>{{ avisoCopiado ? '¡Copiado al Portapapeles!' : 'Copiar Ficha del Aviso' }}</span>
+              </button>
+            </div>
+
+          </div>
+        </aside>
+
+      </div>
+    </main>
+  </div>
+
+  <!-- ======================================================================
+       FLOATING DISPATCH DOCK (Apple HIG Dynamic Action Dock - Liquid Glass)
+       ====================================================================== -->
+  <div *ngIf="hayAlgunoSeleccionado()" class="variant-a-floating-dock-container">
+    <div class="apple-floating-dock">
+      <div class="dock-summary-info">
+        <span class="dock-pulse-indicator"></span>
+        <div class="dock-text-col">
+          <span class="dock-title-label font-mono-sf font-semibold">
+            {{ seleccionadosIds.size }} trabajos marcados
+          </span>
+          <span class="dock-sub-breakdown">
+            {{ resumenSeleccion.cortes }} Cortes • {{ resumenSeleccion.reposiciones }} Reposiciones
+          </span>
+        </div>
+      </div>
+
+      <div class="dock-divider"></div>
+
+      <div class="dock-actions-row">
+        <button type="button" class="btn-dock-open-sheet" (click)="abrirModalDespacho()">
+
+          <span>Despachar Lote a Cuadrilla...</span>
+        </button>
+        <button type="button" class="btn-dock-clear" (click)="limpiarSeleccion()" title="Deseleccionar todos">
+          ✕
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ======================================================================
+       MODAL SHEET PARA DESPACHO EN REJILLA DE CUADRILLAS (Apple Sequoia Sheet)
+       ====================================================================== -->
+  <div *ngIf="modalDespachoAbierto" class="apple-modal-backdrop" (click)="cerrarModalDespacho()">
+    <div class="apple-modal-sheet" (click)="$event.stopPropagation()">
+      <!-- Manija / Grabber de Sheet macOS/iPadOS -->
+      <div class="sheet-grabber"></div>
+
+      <!-- Encabezado del Modal Sheet -->
+      <div class="modal-sheet-header">
+        <div class="sheet-title-col">
+          <span class="sheet-eyebrow font-mono-sf">DESPACHO OPERATIVO MASIVO</span>
+          <h2 class="sheet-main-title">Asignar Lote a Cuadrilla de Terreno</h2>
+          <p class="sheet-subtitle">
+            Seleccionaste <strong class="font-mono-sf">{{ seleccionadosIds.size }}</strong> trabajos operativos.
+            Selecciona una cuadrilla para despachar de inmediato.
+          </p>
+        </div>
+        <button type="button" class="btn-sheet-close" (click)="cerrarModalDespacho()" title="Cerrar">
+          ✕
+        </button>
+      </div>
+
+      <!-- Alerta de Error en Despacho Masivo -->
+      <div *ngIf="mensajeErrorMasivo" class="modal-error-callout font-mono-sf">
+        <span>✕ {{ mensajeErrorMasivo }}</span>
+      </div>
+
+      <!-- Rejilla Interactiva de Cuadrillas (Apple Bento Grid) -->
+      <div class="sheet-cuadrillas-grid">
+        <div *ngFor="let c of cuadrillasConCarga" class="sheet-cuadrilla-card" (click)="ejecutarDespachoMasivo(c.id)">
+          <div class="sheet-card-top-row">
+            <span class="sheet-card-name font-semibold">{{ c.nombre }}</span>
+            <span class="sheet-badge-load" [class.load-high]="c.trabajos_pendientes > 20"
+              [class.load-mid]="c.trabajos_pendientes > 5 && c.trabajos_pendientes <= 20"
+              [class.load-low]="c.trabajos_pendientes <= 5">
+              <span class="dot-load"></span>
+              <span>{{ c.trabajos_pendientes }} pendientes</span>
+            </span>
+          </div>
+
+          <div class="sheet-card-leader" *ngIf="c.lider_nombre">
+            <span class="leader-name font-medium">{{ c.lider_nombre }}</span>
+          </div>
+          <div class="sheet-card-leader text-muted-fallback" *ngIf="!c.lider_nombre">
+            <span>Sin jefe de cuadrilla asignado</span>
+          </div>
+
+          <!-- Barra de Medidor de Saturación Apple HIG -->
+          <div class="sheet-card-meter-wrap">
+            <div class="sheet-meter-track">
+              <div class="sheet-meter-bar" [class.meter-high]="c.trabajos_pendientes > 20"
+                [class.meter-mid]="c.trabajos_pendientes > 5 && c.trabajos_pendientes <= 20"
+                [class.meter-low]="c.trabajos_pendientes <= 5"></div>
+            </div>
+          </div>
+
+          <div class="sheet-card-metrics-row font-mono-sf">
+            <span>{{ c.total_trabajadores }} técnicos activos</span>
+            <span class="bullet-sep">•</span>
+            <span>{{ c.total_trabajos_asignados }} hist.</span>
+          </div>
+
+          <button type="button" class="btn-sheet-assign-click">
+            <span>Despachar {{ seleccionadosIds.size }} Trabajos</span>
+            <span class="assign-arrow">→</span>
+          </button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ======================================================================
+       MODAL SHEET OFICIAL DE CIERRE DIARIO (FUSIÓN BENTO + ANALYTICS & MUESTRAS)
+       ====================================================================== -->
+  <div *ngIf="modalExportarAbierto" class="apple-modal-backdrop" (click)="cerrarModalExportar()">
+    <div class="apple-modal-sheet modal-export-bento-sheet modal-export-analytics-fusion"
+      (click)="$event.stopPropagation()">
+      <div class="sheet-grabber"></div>
+
+      <div class="modal-sheet-header">
+        <div class="sheet-title-col">
+          <span class="sheet-eyebrow font-mono-sf">RENDICIÓN CONTRACTUAL DE CIERRE</span>
+          <h2 class="sheet-main-title">Planilla Oficial de Cierre Diario</h2>
+          <p class="sheet-subtitle">
+            Concilia los datos originales con la rendición ejecutada en terreno para envío a la distribuidora de gas.
+          </p>
+        </div>
+        <button type="button" class="btn-sheet-close" (click)="cerrarModalExportar()" title="Cerrar">✕</button>
+      </div>
+
+      <!-- Configuración de Parámetros Inset Grouped -->
+      <div class="sheet-form-inset-card">
+        <div class="form-row-item">
+          <span class="form-item-label">Fecha de Cierre:</span>
+          <div class="date-input-with-shortcuts">
+            <input type="text" class="apple-input-styled font-mono-sf" [(ngModel)]="exportParams.fecha" placeholder="YYYY-MM-DD o TODAS">
+            <button type="button" class="btn-date-shortcut" (click)="setExportFechaPlanilla()" title="Usar fecha del lote de planilla">Planilla</button>
+            <button type="button" class="btn-date-shortcut" (click)="setExportFechaHoy()">Hoy</button>
+            <button type="button" class="btn-date-shortcut" (click)="setExportFechaTodas()">Todas</button>
+          </div>
+        </div>
+
+        <div class="form-row-item">
+          <span class="form-item-label">Alcance de Trabajos:</span>
+          <div class="apple-segmented-cluster mini-segmented">
+            <button type="button" class="segment-btn" [class.segment-btn-active]="exportParams.alcance === 'EJECUTADOS'"
+              (click)="exportParams.alcance = 'EJECUTADOS'">
+              Solo Gestionados (Completados + Fallidos)
+            </button>
+            <button type="button" class="segment-btn" [class.segment-btn-active]="exportParams.alcance === 'TODOS'"
+              (click)="exportParams.alcance = 'TODOS'">
+              Jornada Completa (Con Pendientes)
+            </button>
+          </div>
+        </div>
+
+        <div class="form-row-item">
+          <span class="form-item-label">Tipo de Orden:</span>
+          <div class="apple-segmented-cluster mini-segmented">
+            <button type="button" class="segment-btn" [class.segment-btn-active]="exportParams.tipo === 'TODOS'"
+              (click)="exportParams.tipo = 'TODOS'">
+              Todas
+            </button>
+            <button type="button" class="segment-btn" [class.segment-btn-active]="exportParams.tipo === 'CORTE'"
+              (click)="exportParams.tipo = 'CORTE'">
+              Cortes
+            </button>
+            <button type="button" class="segment-btn" [class.segment-btn-active]="exportParams.tipo === 'REPOSICION'"
+              (click)="exportParams.tipo = 'REPOSICION'">
+              Reposiciones
+            </button>
+          </div>
+        </div>
+      </div>
+
+      <!-- Rejilla Bento de Analytics & Muestras Contractuales (Fusión A + B) -->
+      <div class="sheet-bento-preview-grid bento-grid-fusion">
+        <!-- Bento 1: Analytics de Desempeño y Efectividad -->
+        <div class="sheet-bento-card bento-card-green">
+          <div class="bento-badge-tag">EFECTIVIDAD DE LA JORNADA</div>
+          <div class="bento-big-value font-mono-sf">{{ getTasaEfectividad() }}%</div>
+          <div class="meter-bar-track-mini">
+            <div class="meter-bar-fill-mini" [style.width.%]="getTasaEfectividad()"></div>
+          </div>
+          <div class="bento-sub-detail font-mono-sf">
+            {{ getEstimadoCompletados() }} Completados • {{ getEstimadoFallidos() }} Fallidos
+          </div>
+        </div>
+
+        <!-- Bento 2: Top Motivos de Fallo Hoy (Muestras Contractuales) -->
+        <div class="sheet-bento-card bento-card-rose">
+          <div class="bento-badge-tag">TOP MOTIVOS DE FALLO HOY</div>
+          <div class="mini-fallidos-samples font-mono-sf">
+            <div class="sample-line">
+              <span class="sample-code">CASA_CERRADA</span>
+              <span class="sample-count">8 (57%)</span>
+            </div>
+            <div class="sample-line">
+              <span class="sample-code">SIN_ACCESO</span>
+              <span class="sample-count">4 (28%)</span>
+            </div>
+            <div class="sample-line">
+              <span class="sample-code">NO_PERMITE</span>
+              <span class="sample-count">2 (15%)</span>
+            </div>
+          </div>
+        </div>
+
+        <!-- Bento 3: Estructura Contractual y Empaquetado -->
+        <div class="sheet-bento-card bento-card-blue">
+          <div class="bento-badge-tag">EMPAQUETADO CONTRACTUAL</div>
+          <div class="bento-big-value font-mono-sf">{{ getEstimadoTotalExport() }} Filas</div>
+          <div class="bento-sub-detail">
+            19 Col. • GPS, Medidores, Sellos y Fotos
+          </div>
+        </div>
+      </div>
+
+      <!-- Atributos y Columnas Incluidas Inset Card -->
+      <div class="sheet-attributes-inset-card">
+        <span class="attributes-section-title">COLUMNAS CANÓNICAS CONTRACTUALES INCLUIDAS (19)</span>
+        <div class="attributes-chips-grid font-mono-sf">
+          <span class="attr-chip">TIPO_ORDEN</span>
+          <span class="attr-chip">AVISO</span>
+          <span class="attr-chip">CUENTA_CONTRATO</span>
+          <span class="attr-chip">DIRECCION</span>
+          <span class="attr-chip">COMUNA</span>
+          <span class="attr-chip">FECHA_EJECUCION</span>
+          <span class="attr-chip">HORA_EJECUCION</span>
+          <span class="attr-chip">CUADRILLA</span>
+          <span class="attr-chip">LIDER_CUADRILLA</span>
+          <span class="attr-chip">MEDIDOR</span>
+          <span class="attr-chip">LECTURA_TERRENO</span>
+          <span class="attr-chip">NUMERO_SELLO</span>
+          <span class="attr-chip">ESTADO_FINAL</span>
+          <span class="attr-chip">ACCION_EJECUTADA</span>
+          <span class="attr-chip">CODIGO_FALLO</span>
+          <span class="attr-chip">DESCRIPCION_FALLO</span>
+          <span class="attr-chip">OBSERVACIONES</span>
+          <span class="attr-chip">LATITUD_GPS</span>
+          <span class="attr-chip">LONGITUD_GPS</span>
+          <span class="attr-chip">EVIDENCIA_FOTOGRAFICA</span>
+        </div>
+      </div>
+
+      <!-- Footer Actions -->
+      <div class="sheet-footer-actions">
+        <button type="button" class="btn-sheet-cancel" (click)="cerrarModalExportar()">Cancelar</button>
+        <button type="button" class="btn-sheet-primary-download font-mono-sf" [disabled]="exportandoSimulado"
+          (click)="descargarPlanillaCierreReal()">
+          <span *ngIf="!exportandoSimulado">⬇ Descargar Planilla Oficial (.xlsx)</span>
+          <span *ngIf="exportandoSimulado">Generando archivo Excel...</span>
+        </button>
+      </div>
+    </div>
+  </div>
+
+</div>
