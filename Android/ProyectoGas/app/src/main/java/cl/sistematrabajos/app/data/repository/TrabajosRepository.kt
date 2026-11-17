@@ -31,21 +31,46 @@ class TrabajosRepository(
     suspend fun getTrabajos(tipo: String? = null, fecha: String? = null): NetworkResult<List<Trabajo>> {
         // 1. Intentar refresco remoto
         try {
-            // Descargar catálogo de motivos de fallo
-            val catRes = apiService.getMotivosFallo()
-            if (catRes.isSuccessful && catRes.body()?.success == true) {
-                val motivosEntities = catRes.body()!!.data.map { MotivoFalloEntity.fromDto(it) }
-                database.motivoFalloDao().insertAll(motivosEntities)
+            // Descargar catálogo de motivos de fallo con fallback local a semillas
+            try {
+                val catRes = apiService.getMotivosFallo()
+                if (catRes.isSuccessful && catRes.body()?.success == true) {
+                    val motivosEntities = catRes.body()!!.data.map { MotivoFalloEntity.fromDto(it) }
+                    database.motivoFalloDao().insertAll(motivosEntities)
+                }
+            } catch (_: Exception) {}
+
+            val motivosLocales = database.motivoFalloDao().getAllActivosFlow().firstOrNull()
+            if (motivosLocales.isNullOrEmpty()) {
+                database.motivoFalloDao().insertAll(getSeedMotivos())
             }
 
             // Descargar asignaciones de la cuadrilla
-            val response = apiService.getMisAsignaciones(fecha)
-            if (response.isSuccessful && response.body()?.success == true) {
-                val trabajosRemotos = response.body()!!.data
+            var trabajosRemotos: List<Trabajo>? = null
+            try {
+                val response = apiService.getMisAsignaciones(fecha)
+                if (response.isSuccessful && response.body()?.success == true) {
+                    trabajosRemotos = response.body()!!.data
+                } else if (response.code() == 401) {
+                    return NetworkResult.Unauthorized
+                }
+            } catch (_: Exception) {}
+
+            // Fallback de compatibilidad: si /mis-asignaciones aún no está desplegado en el backend remoto (404), usar /api/trabajos
+            if (trabajosRemotos.isNullOrEmpty()) {
+                try {
+                    val fallbackRes = apiService.getTrabajos(tipo = tipo)
+                    if (fallbackRes.isSuccessful && fallbackRes.body()?.success == true) {
+                        trabajosRemotos = fallbackRes.body()!!.data
+                    } else if (fallbackRes.code() == 401) {
+                        return NetworkResult.Unauthorized
+                    }
+                } catch (_: Exception) {}
+            }
+
+            if (!trabajosRemotos.isNullOrEmpty()) {
                 val entities = trabajosRemotos.map { TrabajoEntity.fromDomain(it) }
                 database.trabajoDao().insertAll(entities)
-            } else if (response.code() == 401) {
-                return NetworkResult.Unauthorized
             }
         } catch (_: Exception) {
             // Operación offline: continuamos con la base de datos local
@@ -153,4 +178,17 @@ class TrabajosRepository(
 
         return true
     }
+
+    private fun getSeedMotivos(): List<MotivoFalloEntity> = listOf(
+        MotivoFalloEntity(1, "SIN_ACCESO", "CASA CERRADA / SIN ACCESO", "AMBOS", true, true),
+        MotivoFalloEntity(2, "PERRO_BRAVO", "PRESENCIA DE PERRO BRAVO", "AMBOS", true, true),
+        MotivoFalloEntity(3, "MEDIDOR_INTERIOR", "MEDIDOR AL INTERIOR SIN MORADOR", "AMBOS", true, true),
+        MotivoFalloEntity(4, "CLIENTE_IMPIDE", "CLIENTE O MORADOR IMPIDE LA ACCIÓN", "AMBOS", true, true),
+        MotivoFalloEntity(5, "DIRECCION_ERRONEA", "DIRECCIÓN NO EXISTE O NO CORRESPONDE", "AMBOS", true, true),
+        MotivoFalloEntity(6, "INSTALACION_DEFECTUOSA", "INSTALACIÓN DEFECTUOSA O FUGA", "REPOSICION", true, true),
+        MotivoFalloEntity(7, "MEDIDOR_INACCESIBLE", "MEDIDOR CUBIERTO / INACCESIBLE", "AMBOS", true, true),
+        MotivoFalloEntity(8, "YA_CORTADO", "SUMINISTRO YA SE ENCUENTRA CORTADO", "CORTE", true, true),
+        MotivoFalloEntity(9, "PAGO_EN_SITIO", "CLIENTE PRESENTA COMPROBANTE DE PAGO", "CORTE", true, true),
+        MotivoFalloEntity(10, "OTRO_IMPEDIMENTO", "OTRO IMPEDIMENTO JUSTIFICADO", "AMBOS", true, true)
+    )
 }
