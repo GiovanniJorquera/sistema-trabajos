@@ -349,6 +349,78 @@ class TrabajoRepository {
         `);
         return rows;
     }
+
+    /**
+     * Obtiene los trabajos para la generación de la planilla Excel de cierre diario.
+     * Incluye datos de cuadrilla, jefe de cuadrilla y motivos de fallo normalizados.
+     *
+     * @param {Object} params - { fecha, tipo, alcance, cuadrilla_id }
+     * @returns {Promise<Array>} Lista de trabajos con relaciones
+     */
+    async obtenerParaCierreDiario({ fecha, tipo, alcance, cuadrilla_id } = {}) {
+        const conditions = [];
+        const params = [];
+
+        if (fecha) {
+            conditions.push("(t.fecha = ? OR t.fecha LIKE ?)");
+            params.push(fecha, `${fecha}%`);
+        }
+
+        if (tipo && tipo !== "TODOS") {
+            conditions.push("t.tipo = ?");
+            params.push(tipo);
+        }
+
+        if (cuadrilla_id) {
+            conditions.push("t.cuadrilla_id = ?");
+            params.push(cuadrilla_id);
+        }
+
+        if (alcance === "EJECUTADOS") {
+            conditions.push("t.resultado IN ('COMPLETADO', 'FALLIDO')");
+        } else if (alcance === "COMPLETADO") {
+            conditions.push("t.resultado = 'COMPLETADO'");
+        } else if (alcance === "FALLIDO") {
+            conditions.push("t.resultado = 'FALLIDO'");
+        }
+
+        const whereSql = conditions.length > 0 ? `WHERE ${conditions.join(" AND ")}` : "";
+
+        const [rows] = await this.pool.query(`
+            SELECT
+                t.id,
+                t.cuenta_contrato,
+                t.aviso,
+                t.fecha,
+                t.hora,
+                t.tipo,
+                t.accion,
+                t.resultado,
+                t.direccion,
+                t.localidad,
+                t.medidor,
+                t.coordenada_x,
+                t.coordenada_y,
+                t.observacion_fallo,
+                t.lectura_medidor,
+                t.numero_sello,
+                t.evidencia_fotografica,
+                c.id AS cuadrilla_id,
+                c.nombre AS cuadrilla_nombre,
+                c.codigo AS cuadrilla_codigo,
+                tr_lider.nombre AS cuadrilla_lider_nombre,
+                mf.codigo AS motivo_codigo,
+                mf.descripcion AS motivo_descripcion
+            FROM trabajos t
+            LEFT JOIN cuadrillas c ON t.cuadrilla_id = c.id
+            LEFT JOIN trabajadores tr_lider ON c.lider_id = tr_lider.id
+            LEFT JOIN motivos_fallo mf ON t.motivo_fallo_id = mf.id
+            ${whereSql}
+            ORDER BY c.nombre ASC, t.resultado ASC, t.aviso ASC
+        `, params);
+
+        return rows;
+    }
 }
 
 module.exports = new TrabajoRepository();

@@ -47,3 +47,11 @@ _Avoid_: Foto, comprobante, archivo adjunto
 **Auditoría IA**:
 Evaluación automatizada de evidencias mediante modelos de visión y OCR para certificar la veracidad técnica antes de la consolidación de un trabajo.
 _Avoid_: Revisión manual, inspección visual humana
+
+**Sello**:
+Dispositivo de seguridad numerado instalado durante una acción de corte para impedir la reconexión no autorizada del suministro de gas.
+_Avoid_: Precinto, traba, candado
+
+**Motivo de Fallo**:
+Causal estandarizada y normalizada que justifica la imposibilidad técnica o física de ejecutar un trabajo en terreno.
+_Avoid_: Razón de rechazo, excusa, observación

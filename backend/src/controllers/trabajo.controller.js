@@ -1,4 +1,5 @@
 const trabajoRepository = require("../repositories/trabajo.repository");
+const excelService = require("../services/excel.service");
 
 /**
  * Endpoint unificado para listar trabajos de manera paginada.
@@ -142,11 +143,50 @@ const obtenerCargaCuadrillas = async (_req, res) => {
   }
 };
 
+/**
+ * Exporta la planilla oficial de cierre diario en formato Excel (.xlsx).
+ * Concilia datos de la distribuidora con la rendición ejecutada en terreno.
+ */
+const exportarCierre = async (req, res) => {
+  try {
+    const { fecha, tipo, alcance, cuadrilla_id } = req.query;
+    const fechaConsulta = (fecha && fecha !== "TODAS") ? fecha : null;
+
+    const registros = await trabajoRepository.obtenerParaCierreDiario({
+      fecha: fechaConsulta,
+      tipo,
+      alcance: alcance || "EJECUTADOS",
+      cuadrilla_id
+    });
+
+    const fechaNombre = fechaConsulta || new Date().toISOString().slice(0, 10);
+    const buffer = excelService.generarExcelCierre(registros, {
+      fecha: fechaNombre,
+      tipo,
+      alcance
+    });
+
+    const filename = `cierre_operaciones_${fechaNombre}.xlsx`;
+
+    res.setHeader("Content-Type", "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet");
+    res.setHeader("Content-Disposition", `attachment; filename="${filename}"`);
+    res.setHeader("Cache-Control", "no-cache");
+    return res.status(200).send(buffer);
+  } catch (error) {
+    console.error("Error al generar planilla de cierre:", error);
+    return res.status(500).json({
+      success: false,
+      message: "Error al generar archivo Excel de cierre"
+    });
+  }
+};
+
 module.exports = {
   obtenerTrabajos,
   asignarCuadrilla,
   asignarCuadrillaMasivo,
   obtenerCargaCuadrillas,
+  exportarCierre,
   // Alias de compatibilidad hacia atrás si algún script lo referenciaba
   obtenerTrabajadoresTrabajos: obtenerTrabajos
 };

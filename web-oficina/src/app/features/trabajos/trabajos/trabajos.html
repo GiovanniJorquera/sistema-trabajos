@@ -154,7 +154,7 @@
                   {{ c.trabajos_pendientes }} pend
                 </span>
               </div>
-              <span class="mini-leader font-mono-sf" *ngIf="c.lider_nombre">👑 {{ c.lider_nombre }}</span>
+              <span class="mini-leader font-mono-sf" *ngIf="c.lider_nombre"> {{ c.lider_nombre }}</span>
             </div>
           </div>
         </div>
@@ -190,6 +190,14 @@
         </div>
       </div>
 
+      <!-- Toast de Éxito de Exportación de Planilla de Cierre -->
+      <div *ngIf="mensajeExitoExportacion" class="apple-toast-banner toast-banner-export">
+        <div class="toast-content-pill pill-export font-mono-sf">
+          <span class="toast-check-icon">✓</span>
+          <span class="toast-text">{{ mensajeExitoExportacion }}</span>
+        </div>
+      </div>
+
       <!-- Barra de Encabezado Superior del Tablero -->
       <div class="apple-board-header">
         <div class="header-titles-block">
@@ -212,6 +220,15 @@
           </button>
           <button type="button" class="btn-clear-selection-header" (click)="limpiarSeleccion()">
             Deseleccionar
+          </button>
+        </div>
+
+        <!-- Acción Oficial de Exportación de Cierre (Issue 04) -->
+        <div class="header-action-cluster" *ngIf="!hayAlgunoSeleccionado()">
+          <button type="button" class="btn-header-export-cierre font-mono-sf" (click)="abrirModalExportar()">
+            <span class="export-icon-badge">📄</span>
+            <span>Exportar Planilla de Cierre (.xlsx)</span>
+            <span class="btn-sub-pill">19 Col.</span>
           </button>
         </div>
       </div>
@@ -735,6 +752,152 @@
             <span class="assign-arrow">→</span>
           </button>
         </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ======================================================================
+       MODAL SHEET OFICIAL DE CIERRE DIARIO (FUSIÓN BENTO + ANALYTICS & MUESTRAS)
+       ====================================================================== -->
+  <div *ngIf="modalExportarAbierto" class="apple-modal-backdrop" (click)="cerrarModalExportar()">
+    <div class="apple-modal-sheet modal-export-bento-sheet modal-export-analytics-fusion"
+      (click)="$event.stopPropagation()">
+      <div class="sheet-grabber"></div>
+
+      <div class="modal-sheet-header">
+        <div class="sheet-title-col">
+          <span class="sheet-eyebrow font-mono-sf">RENDICIÓN CONTRACTUAL DE CIERRE</span>
+          <h2 class="sheet-main-title">Planilla Oficial de Cierre Diario</h2>
+          <p class="sheet-subtitle">
+            Concilia los datos originales con la rendición ejecutada en terreno para envío a la distribuidora de gas.
+          </p>
+        </div>
+        <button type="button" class="btn-sheet-close" (click)="cerrarModalExportar()" title="Cerrar">✕</button>
+      </div>
+
+      <!-- Configuración de Parámetros Inset Grouped -->
+      <div class="sheet-form-inset-card">
+        <div class="form-row-item">
+          <span class="form-item-label">Fecha de Cierre:</span>
+          <div class="date-input-with-shortcuts">
+            <input type="text" class="apple-input-styled font-mono-sf" [(ngModel)]="exportParams.fecha" placeholder="YYYY-MM-DD o TODAS">
+            <button type="button" class="btn-date-shortcut" (click)="setExportFechaPlanilla()" title="Usar fecha del lote de planilla">Planilla</button>
+            <button type="button" class="btn-date-shortcut" (click)="setExportFechaHoy()">Hoy</button>
+            <button type="button" class="btn-date-shortcut" (click)="setExportFechaTodas()">Todas</button>
+          </div>
+        </div>
+
+        <div class="form-row-item">
+          <span class="form-item-label">Alcance de Trabajos:</span>
+          <div class="apple-segmented-cluster mini-segmented">
+            <button type="button" class="segment-btn" [class.segment-btn-active]="exportParams.alcance === 'EJECUTADOS'"
+              (click)="exportParams.alcance = 'EJECUTADOS'">
+              Solo Gestionados (Completados + Fallidos)
+            </button>
+            <button type="button" class="segment-btn" [class.segment-btn-active]="exportParams.alcance === 'TODOS'"
+              (click)="exportParams.alcance = 'TODOS'">
+              Jornada Completa (Con Pendientes)
+            </button>
+          </div>
+        </div>
+
+        <div class="form-row-item">
+          <span class="form-item-label">Tipo de Orden:</span>
+          <div class="apple-segmented-cluster mini-segmented">
+            <button type="button" class="segment-btn" [class.segment-btn-active]="exportParams.tipo === 'TODOS'"
+              (click)="exportParams.tipo = 'TODOS'">
+              Todas
+            </button>
+            <button type="button" class="segment-btn" [class.segment-btn-active]="exportParams.tipo === 'CORTE'"
+              (click)="exportParams.tipo = 'CORTE'">
+              Cortes
+            </button>
+            <button type="button" class="segment-btn" [class.segment-btn-active]="exportParams.tipo === 'REPOSICION'"
+              (click)="exportParams.tipo = 'REPOSICION'">
+              Reposiciones
+            </button>
+          </div>
+        </div>
+      </div>
+
+      <!-- Rejilla Bento de Analytics & Muestras Contractuales (Fusión A + B) -->
+      <div class="sheet-bento-preview-grid bento-grid-fusion">
+        <!-- Bento 1: Analytics de Desempeño y Efectividad -->
+        <div class="sheet-bento-card bento-card-green">
+          <div class="bento-badge-tag">EFECTIVIDAD DE LA JORNADA</div>
+          <div class="bento-big-value font-mono-sf">{{ getTasaEfectividad() }}%</div>
+          <div class="meter-bar-track-mini">
+            <div class="meter-bar-fill-mini" [style.width.%]="getTasaEfectividad()"></div>
+          </div>
+          <div class="bento-sub-detail font-mono-sf">
+            {{ getEstimadoCompletados() }} Completados • {{ getEstimadoFallidos() }} Fallidos
+          </div>
+        </div>
+
+        <!-- Bento 2: Top Motivos de Fallo Hoy (Muestras Contractuales) -->
+        <div class="sheet-bento-card bento-card-rose">
+          <div class="bento-badge-tag">TOP MOTIVOS DE FALLO HOY</div>
+          <div class="mini-fallidos-samples font-mono-sf">
+            <div class="sample-line">
+              <span class="sample-code">CASA_CERRADA</span>
+              <span class="sample-count">8 (57%)</span>
+            </div>
+            <div class="sample-line">
+              <span class="sample-code">SIN_ACCESO</span>
+              <span class="sample-count">4 (28%)</span>
+            </div>
+            <div class="sample-line">
+              <span class="sample-code">NO_PERMITE</span>
+              <span class="sample-count">2 (15%)</span>
+            </div>
+          </div>
+        </div>
+
+        <!-- Bento 3: Estructura Contractual y Empaquetado -->
+        <div class="sheet-bento-card bento-card-blue">
+          <div class="bento-badge-tag">EMPAQUETADO CONTRACTUAL</div>
+          <div class="bento-big-value font-mono-sf">{{ getEstimadoTotalExport() }} Filas</div>
+          <div class="bento-sub-detail">
+            19 Col. • GPS, Medidores, Sellos y Fotos
+          </div>
+        </div>
+      </div>
+
+      <!-- Atributos y Columnas Incluidas Inset Card -->
+      <div class="sheet-attributes-inset-card">
+        <span class="attributes-section-title">COLUMNAS CANÓNICAS CONTRACTUALES INCLUIDAS (19)</span>
+        <div class="attributes-chips-grid font-mono-sf">
+          <span class="attr-chip">TIPO_ORDEN</span>
+          <span class="attr-chip">AVISO</span>
+          <span class="attr-chip">CUENTA_CONTRATO</span>
+          <span class="attr-chip">DIRECCION</span>
+          <span class="attr-chip">COMUNA</span>
+          <span class="attr-chip">FECHA_EJECUCION</span>
+          <span class="attr-chip">HORA_EJECUCION</span>
+          <span class="attr-chip">CUADRILLA</span>
+          <span class="attr-chip">LIDER_CUADRILLA</span>
+          <span class="attr-chip">MEDIDOR</span>
+          <span class="attr-chip">LECTURA_TERRENO</span>
+          <span class="attr-chip">NUMERO_SELLO</span>
+          <span class="attr-chip">ESTADO_FINAL</span>
+          <span class="attr-chip">ACCION_EJECUTADA</span>
+          <span class="attr-chip">CODIGO_FALLO</span>
+          <span class="attr-chip">DESCRIPCION_FALLO</span>
+          <span class="attr-chip">OBSERVACIONES</span>
+          <span class="attr-chip">LATITUD_GPS</span>
+          <span class="attr-chip">LONGITUD_GPS</span>
+          <span class="attr-chip">EVIDENCIA_FOTOGRAFICA</span>
+        </div>
+      </div>
+
+      <!-- Footer Actions -->
+      <div class="sheet-footer-actions">
+        <button type="button" class="btn-sheet-cancel" (click)="cerrarModalExportar()">Cancelar</button>
+        <button type="button" class="btn-sheet-primary-download font-mono-sf" [disabled]="exportandoSimulado"
+          (click)="descargarPlanillaCierreReal()">
+          <span *ngIf="!exportandoSimulado">⬇ Descargar Planilla Oficial (.xlsx)</span>
+          <span *ngIf="exportandoSimulado">Generando archivo Excel...</span>
+        </button>
       </div>
     </div>
   </div>

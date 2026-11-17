@@ -398,8 +398,112 @@ function procesarExcel(origen, tipo = "LECTURA") {
     };
 }
 
+const COLUMNAS_CIERRE = [
+    "TIPO_ORDEN",
+    "AVISO",
+    "CUENTA_CONTRATO",
+    "DIRECCION",
+    "COMUNA",
+    "FECHA_EJECUCION",
+    "HORA_EJECUCION",
+    "CUADRILLA",
+    "LIDER_CUADRILLA",
+    "MEDIDOR",
+    "LECTURA_TERRENO",
+    "NUMERO_SELLO",
+    "ESTADO_FINAL",
+    "ACCION_EJECUTADA",
+    "CODIGO_FALLO",
+    "DESCRIPCION_FALLO",
+    "OBSERVACIONES",
+    "LATITUD_GPS",
+    "LONGITUD_GPS",
+    "EVIDENCIA_FOTOGRAFICA"
+];
+
+/**
+ * Genera un Buffer binario Excel (.xlsx) con la planilla oficial de cierre diario.
+ * Estructura normalizada con las columnas contractuales acordadas para la distribuidora.
+ * Garantiza que SIEMPRE aparezcan las columnas canónicas completas, incluso con 0 registros.
+ *
+ * @param {Array<Object>} registros - Lista de trabajos con relaciones unidas
+ * @param {Object} opciones - Metadatos de filtrado
+ * @returns {Buffer} Buffer binario del archivo .xlsx
+ */
+function generarExcelCierre(registros = [], opciones = {}) {
+    const filas = registros.map(t => ({
+        "TIPO_ORDEN": t.tipo || "",
+        "AVISO": t.aviso || "",
+        "CUENTA_CONTRATO": t.cuenta_contrato || "",
+        "DIRECCION": t.direccion || "",
+        "COMUNA": t.localidad || "",
+        "FECHA_EJECUCION": t.fecha || "",
+        "HORA_EJECUCION": t.hora || "",
+        "CUADRILLA": t.cuadrilla_nombre || t.cuadrilla_codigo || "SIN ASIGNAR",
+        "LIDER_CUADRILLA": t.cuadrilla_lider_nombre || "N/A",
+        "MEDIDOR": t.medidor || "",
+        "LECTURA_TERRENO": t.lectura_medidor || "",
+        "NUMERO_SELLO": t.numero_sello || "",
+        "ESTADO_FINAL": t.resultado || "",
+        "ACCION_EJECUTADA": t.accion || "",
+        "CODIGO_FALLO": t.motivo_codigo || "",
+        "DESCRIPCION_FALLO": t.motivo_descripcion || "",
+        "OBSERVACIONES": t.observacion_fallo || "",
+        "LATITUD_GPS": t.coordenada_y || "",
+        "LONGITUD_GPS": t.coordenada_x || "",
+        "EVIDENCIA_FOTOGRAFICA": t.evidencia_fotografica ? "SI" : "NO"
+    }));
+
+    const libro = XLSX.utils.book_new();
+
+    // Si no hay registros para la fecha/filtros, generar fila indicativa respetando TODAS las columnas
+    let dataSheet = filas;
+    if (dataSheet.length === 0) {
+        const filaVacia = {};
+        for (const col of COLUMNAS_CIERRE) {
+            filaVacia[col] = "";
+        }
+        filaVacia["AVISO"] = "SIN REGISTROS PARA LA FECHA/FILTRO SELECCIONADO";
+        dataSheet = [filaVacia];
+    }
+
+    const hoja = XLSX.utils.json_to_sheet(dataSheet, { header: COLUMNAS_CIERRE });
+
+    // Anchos visuales para una apertura limpia en Excel
+    hoja["!cols"] = [
+        { wch: 14 }, // TIPO_ORDEN
+        { wch: 14 }, // AVISO
+        { wch: 16 }, // CUENTA_CONTRATO
+        { wch: 32 }, // DIRECCION
+        { wch: 18 }, // COMUNA
+        { wch: 16 }, // FECHA_EJECUCION
+        { wch: 16 }, // HORA_EJECUCION
+        { wch: 20 }, // CUADRILLA
+        { wch: 22 }, // LIDER_CUADRILLA
+        { wch: 16 }, // MEDIDOR
+        { wch: 18 }, // LECTURA_TERRENO
+        { wch: 16 }, // NUMERO_SELLO
+        { wch: 16 }, // ESTADO_FINAL
+        { wch: 34 }, // ACCION_EJECUTADA
+        { wch: 18 }, // CODIGO_FALLO
+        { wch: 35 }, // DESCRIPCION_FALLO
+        { wch: 30 }, // OBSERVACIONES
+        { wch: 16 }, // LATITUD_GPS
+        { wch: 16 }, // LONGITUD_GPS
+        { wch: 24 }  // EVIDENCIA_FOTOGRAFICA
+    ];
+
+    XLSX.utils.book_append_sheet(libro, hoja, "CIERRE_DIARIO");
+
+    return XLSX.write(libro, {
+        type: "buffer",
+        bookType: "xlsx"
+    });
+}
+
 module.exports = {
     procesarExcel,
+    generarExcelCierre,
     normalizarTexto,
     clasificar,
     convertirFecha,

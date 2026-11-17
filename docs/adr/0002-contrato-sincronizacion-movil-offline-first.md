@@ -1,0 +1,11 @@
+# Contrato de Sincronización Móvil Offline-First y Auditoría IA
+
+La sincronización entre la aplicación móvil Android (`Android/ProyectoGas`) y el backend de gestión opera bajo un modelo offline-first desacoplado en dos vías: sincronización por lotes de resultados operativos (JSON ligero) y cola secundaria en segundo plano para evidencias fotográficas comprimidas, con asistencia de OCR local y certificación mediante Auditoría IA en backend.
+
+## Contexto y Decisiones
+
+1. **Consulta de Jornada por Cuadrilla**: El endpoint móvil `GET /api/trabajos/mis-asignaciones` resuelve las asignaciones a través de la relación del Trabajador autenticado con su Cuadrilla (`t.cuadrilla_id = trabajador.cuadrilla_id`), alineándose con el modelo de despacho de oficina. Por defecto consulta la fecha en curso (`CURRENT_DATE`), admitiendo el parámetro opcional `fecha` (`YYYY-MM-DD`).
+2. **Desacoplamiento Operación vs Evidencia**: Se separa estrictamente el reporte de resultado del envío de fotos pesadas. Esto permite que el cierre operativo (`COMPLETADO` o `FALLIDO` con georreferencia) se sincronice de inmediato incluso con baja señal (2G/3G), previniendo inconsistencias de estado causadas por timeouts en archivos multimedia.
+3. **Sincronización por Lotes Idempotente**: Se establece el endpoint `POST /api/trabajos/sincronizar-batch`. El móvil almacena localmente los cambios en SQLite/Room y un `WorkManager` despacha los lotes oportunistamente al recuperar conexión de red o periódicamente cada 15 minutos. El endpoint responde con el estado individual de cada trabajo procesado garantizando idempotencia.
+4. **Compresión y Subida Asíncrona de Evidencias**: Las fotografías de terreno son comprimidas en el cliente a un peso óptimo (~300-500 KB) y enviadas asíncronamente a `POST /api/trabajos/:id/evidencias` sin bloquear la jornada del técnico.
+5. **Esquema Híbrido de Reconocimiento de Números (OCR + Auditoría IA)**: En el teléfono, un modelo de OCR local (ej. Google ML Kit Text Recognition) asiste al técnico extrayendo números de medidor y sellos en tiempo real sin requerir internet. En el backend, el servicio de **Auditoría IA** valida de forma asíncrona las evidencias fotográficas recibidas antes de la consolidación final del trabajo.

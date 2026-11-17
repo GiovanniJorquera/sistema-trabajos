@@ -1,7 +1,7 @@
-import { Component, OnInit, ChangeDetectorRef } from '@angular/core';
+import { Component, OnInit, ChangeDetectorRef, HostListener } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
-import { Router, RouterLink } from '@angular/router';
+import { Router, RouterLink, ActivatedRoute } from '@angular/router';
 import { TrabajoService, CuadrillaCarga } from '../../../core/services/trabajo';
 import { AuthService } from '../../../core/services/auth';
 
@@ -59,6 +59,28 @@ export class TrabajosComponent implements OnInit {
     cuadrilla_id: ''
   };
 
+  // =========================================================================
+  // GESTIÓN DE EXPORTACIÓN DE PLANILLA DE CIERRE (ISSUE 04)
+  // =========================================================================
+  Math = Math;
+  modalExportarAbierto = false;
+  exportandoSimulado = false;
+  mensajeExitoExportacion = '';
+
+  columnasOpcionales = {
+    coordenadasGps: true,
+    auditoriaEvidencia: true,
+    observacionesTecnicas: true,
+    cuadrillaLider: true
+  };
+
+  exportParams = {
+    fecha: new Date().toISOString().substring(0, 10),
+    alcance: 'EJECUTADOS', // 'EJECUTADOS' | 'TODOS'
+    tipo: 'TODOS',
+    cuadrilla_id: ''
+  };
+
   constructor(
     private trabajoService: TrabajoService,
     private authService: AuthService,
@@ -112,6 +134,11 @@ export class TrabajosComponent implements OnInit {
         this.trabajos = respuesta.success ? respuesta.data || [] : [];
         this.totalTrabajos = respuesta.success ? respuesta.total : 0;
         this.conteos = respuesta.success ? respuesta.conteos : null;
+
+        // Si hay trabajos cargados, ajustar automáticamente la fecha de exportación al lote actual
+        if (this.trabajos.length > 0 && this.trabajos[0].fecha && (!this.exportParams.fecha || this.exportParams.fecha === new Date().toISOString().substring(0, 10))) {
+          this.exportParams.fecha = this.trabajos[0].fecha;
+        }
 
         // Mantener selección si existe en los nuevos datos
         if (this.trabajoSeleccionado) {
@@ -445,5 +472,109 @@ export class TrabajosComponent implements OnInit {
   cerrarSesion(): void {
     this.authService.logout();
     this.router.navigate(['/login']);
+  }
+
+  // =========================================================================
+  // EXPORTACIÓN OFICIAL DE PLANILLA DE CIERRE (ISSUE 04 - ADR 0003)
+  // =========================================================================
+
+  abrirModalExportar(): void {
+    this.modalExportarAbierto = true;
+    this.cdr.detectChanges();
+  }
+
+  cerrarModalExportar(): void {
+    this.modalExportarAbierto = false;
+    this.cdr.detectChanges();
+  }
+
+  setExportFechaHoy(): void {
+    this.exportParams.fecha = new Date().toISOString().substring(0, 10);
+  }
+
+  setExportFechaAyer(): void {
+    const d = new Date();
+    d.setDate(d.getDate() - 1);
+    this.exportParams.fecha = d.toISOString().substring(0, 10);
+  }
+
+  setExportFechaPlanilla(): void {
+    if (this.trabajos.length > 0 && this.trabajos[0].fecha) {
+      this.exportParams.fecha = this.trabajos[0].fecha;
+    }
+  }
+
+  setExportFechaTodas(): void {
+    this.exportParams.fecha = 'TODAS';
+  }
+
+  descargarPlanillaCierreReal(): void {
+    this.exportandoSimulado = true;
+    this.cdr.detectChanges();
+
+    this.trabajoService.exportarPlanillaCierre({
+      fecha: this.exportParams.fecha,
+      alcance: this.exportParams.alcance,
+      tipo: this.exportParams.tipo,
+      cuadrilla_id: this.exportParams.cuadrilla_id || undefined
+    }).subscribe({
+      next: (blob: Blob) => {
+        this.exportandoSimulado = false;
+        const nombreArchivo = `cierre_operaciones_${this.exportParams.fecha}.xlsx`;
+
+        // Generar descarga en el navegador
+        const url = window.URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = nombreArchivo;
+        document.body.appendChild(a);
+        a.click();
+        document.body.removeChild(a);
+        window.URL.revokeObjectURL(url);
+
+        const totalFilas = this.getEstimadoTotalExport();
+        this.mensajeExitoExportacion = `✓ Planilla descargada con éxito: ${nombreArchivo} (${totalFilas} registros)`;
+        this.cerrarModalExportar();
+        this.cdr.detectChanges();
+
+        setTimeout(() => {
+          this.mensajeExitoExportacion = '';
+          this.cdr.detectChanges();
+        }, 5000);
+      },
+      error: err => {
+        this.exportandoSimulado = false;
+        console.error('Error al descargar planilla de cierre:', err);
+        this.cdr.detectChanges();
+      }
+    });
+  }
+
+  // Métricas para previsualización Bento y Analytics
+  getEstimadoCompletados(): number {
+    const cortes = Number(this.conteos?.['CORTE']) || 0;
+    const repos = Number(this.conteos?.['REPOSICION']) || 0;
+    return cortes + repos;
+  }
+
+  getEstimadoFallidos(): number {
+    return Number(this.conteos?.['FALLIDAS']) || 0;
+  }
+
+  getEstimadoPendientes(): number {
+    return Number(this.conteos?.['PENDIENTES']) || 0;
+  }
+
+  getEstimadoTotalExport(): number {
+    if (this.exportParams.alcance === 'EJECUTADOS') {
+      return this.getEstimadoCompletados() + this.getEstimadoFallidos();
+    }
+    return this.totalGeneral;
+  }
+
+  getTasaEfectividad(): string {
+    const totalGestionados = this.getEstimadoCompletados() + this.getEstimadoFallidos();
+    if (!totalGestionados) return '0.0';
+    return ((this.getEstimadoCompletados() / totalGestionados) * 100).toFixed(1);
   }
 }

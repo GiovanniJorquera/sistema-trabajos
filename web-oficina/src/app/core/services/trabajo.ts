@@ -75,4 +75,17 @@ export class TrabajoService {
       cuadrilla_id: cuadrillaId
     });
   }
+
+  exportarPlanillaCierre(filtros: { fecha?: string; tipo?: string; alcance?: string; cuadrilla_id?: string }): Observable<Blob> {
+    let params = new HttpParams();
+    if (filtros.fecha) params = params.set('fecha', filtros.fecha);
+    if (filtros.tipo && filtros.tipo !== 'TODOS') params = params.set('tipo', filtros.tipo);
+    if (filtros.alcance) params = params.set('alcance', filtros.alcance);
+    if (filtros.cuadrilla_id) params = params.set('cuadrilla_id', filtros.cuadrilla_id);
+
+    return this.http.get(`${this.apiUrl}/exportar-cierre`, {
+      params,
+      responseType: 'blob'
+    });
+  }
 }

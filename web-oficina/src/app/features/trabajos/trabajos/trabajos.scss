@@ -2354,3 +2354,298 @@
     transform: scale(1) translateY(0);
   }
 }
+
+
+/* ==========================================================================
+   EXPORTACIÓN OFICIAL DE PLANILLA DE CIERRE (APPLE HIG 2026 - ISSUE 04)
+   ========================================================================== */
+
+/* Toast de exportación */
+.toast-banner-export {
+  .pill-export {
+    background: rgba(16, 185, 129, 0.95);
+    color: #ffffff;
+    box-shadow: 0 8px 24px rgba(16, 185, 129, 0.35);
+    border: 1px solid rgba(255, 255, 255, 0.3);
+  }
+}
+
+/* Botón Oficial en la barra superior */
+.btn-header-export-cierre {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  background: linear-gradient(135deg, rgba(16, 185, 129, 0.12) 0%, rgba(5, 150, 105, 0.22) 100%);
+  color: #047857;
+  border: 1px solid rgba(16, 185, 129, 0.35);
+  backdrop-filter: blur(12px);
+  padding: 6px 14px;
+  border-radius: 980px;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+  box-shadow: 0 2px 8px rgba(16, 185, 129, 0.15);
+  transition: all 0.2s cubic-bezier(0.16, 1, 0.3, 1);
+
+  .export-icon-badge {
+    font-size: 14px;
+  }
+
+  .btn-sub-pill {
+    background: rgba(4, 120, 87, 0.12);
+    color: #047857;
+    font-size: 10px;
+    font-weight: 700;
+    padding: 1px 6px;
+    border-radius: 980px;
+    margin-left: 2px;
+  }
+
+  &:hover {
+    background: linear-gradient(135deg, rgba(16, 185, 129, 0.2) 0%, rgba(5, 150, 105, 0.3) 100%);
+    transform: translateY(-1px);
+    box-shadow: 0 4px 14px rgba(16, 185, 129, 0.25);
+  }
+
+  &:active {
+    transform: scale(0.97);
+  }
+}
+
+/* Modal Sheet con Fusión Bento + Analytics y Muestras */
+.modal-export-analytics-fusion {
+  max-width: 680px;
+  width: 92vw;
+
+  .sheet-form-inset-card {
+    background: rgba(0, 0, 0, 0.03);
+    border: 1px solid rgba(0, 0, 0, 0.07);
+    border-radius: 12px;
+    padding: 12px 14px;
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    margin-bottom: 14px;
+
+    .form-row-item {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+
+      .form-item-label {
+        font-size: 12.5px;
+        font-weight: 600;
+        color: #1c1c1e;
+        flex-shrink: 0;
+      }
+
+      .date-input-with-shortcuts {
+        display: flex;
+        align-items: center;
+        gap: 6px;
+
+        .apple-input-styled {
+          background: #ffffff;
+          border: 1px solid rgba(0, 0, 0, 0.12);
+          border-radius: 8px;
+          padding: 5px 10px;
+          font-size: 12px;
+          color: #1c1c1e;
+          outline: none;
+        }
+
+        .btn-date-shortcut {
+          background: rgba(0, 122, 255, 0.08);
+          color: #007aff;
+          border: none;
+          border-radius: 6px;
+          padding: 5px 8px;
+          font-size: 11px;
+          font-weight: 600;
+          cursor: pointer;
+
+          &:hover {
+            background: rgba(0, 122, 255, 0.16);
+          }
+        }
+      }
+    }
+  }
+
+  /* Rejilla Bento de Analytics */
+  .sheet-bento-preview-grid {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 10px;
+    margin-bottom: 14px;
+
+    .sheet-bento-card {
+      padding: 12px 10px;
+      border-radius: 12px;
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+      border: 1px solid transparent;
+
+      .bento-badge-tag {
+        font-size: 9px;
+        font-weight: 700;
+        letter-spacing: 0.05em;
+      }
+
+      .bento-big-value {
+        font-size: 24px;
+        font-weight: 800;
+        letter-spacing: -0.02em;
+        line-height: 1.1;
+      }
+
+      .bento-sub-detail {
+        font-size: 10px;
+        opacity: 0.85;
+        margin-top: 2px;
+      }
+
+      &.bento-card-green {
+        background: linear-gradient(135deg, rgba(16, 185, 129, 0.12) 0%, rgba(5, 150, 105, 0.18) 100%);
+        border-color: rgba(16, 185, 129, 0.25);
+        color: #047857;
+
+        .meter-bar-track-mini {
+          height: 5px;
+          background: rgba(0, 0, 0, 0.08);
+          border-radius: 980px;
+          overflow: hidden;
+          margin: 4px 0 2px;
+
+          .meter-bar-fill-mini {
+            height: 100%;
+            background: #10b981;
+            border-radius: 980px;
+          }
+        }
+      }
+
+      &.bento-card-rose {
+        background: linear-gradient(135deg, rgba(244, 63, 94, 0.08) 0%, rgba(225, 29, 72, 0.14) 100%);
+        border-color: rgba(244, 63, 94, 0.22);
+        color: #be123c;
+
+        .mini-fallidos-samples {
+          display: flex;
+          flex-direction: column;
+          gap: 2px;
+          margin-top: 4px;
+
+          .sample-line {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            font-size: 10px;
+
+            .sample-code {
+              font-weight: 700;
+              color: #e11d48;
+            }
+
+            .sample-count {
+              color: #636366;
+            }
+          }
+        }
+      }
+
+      &.bento-card-blue {
+        background: linear-gradient(135deg, rgba(0, 122, 255, 0.1) 0%, rgba(59, 130, 246, 0.18) 100%);
+        border-color: rgba(0, 122, 255, 0.25);
+        color: #0066cc;
+      }
+    }
+  }
+
+  /* Lista Inset de Atributos Contractuales */
+  .sheet-attributes-inset-card {
+    background: rgba(0, 0, 0, 0.02);
+    border: 1px solid rgba(0, 0, 0, 0.06);
+    border-radius: 10px;
+    padding: 10px 12px;
+    margin-bottom: 16px;
+
+    .attributes-section-title {
+      font-size: 9.5px;
+      font-weight: 700;
+      color: #8e8e93;
+      letter-spacing: 0.05em;
+      margin-bottom: 6px;
+      display: block;
+    }
+
+    .attributes-chips-grid {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 4px;
+
+      .attr-chip {
+        font-size: 9.5px;
+        font-weight: 600;
+        background: #ffffff;
+        border: 1px solid rgba(0, 0, 0, 0.08);
+        color: #3a3a3c;
+        padding: 2px 6px;
+        border-radius: 4px;
+      }
+    }
+  }
+
+  /* Botones del pie */
+  .sheet-footer-actions {
+    display: flex;
+    align-items: center;
+    justify-content: flex-end;
+    gap: 10px;
+
+    .btn-sheet-cancel {
+      background: rgba(0, 0, 0, 0.06);
+      color: #1c1c1e;
+      border: none;
+      border-radius: 980px;
+      padding: 8px 18px;
+      font-size: 13px;
+      font-weight: 600;
+      cursor: pointer;
+
+      &:hover {
+        background: rgba(0, 0, 0, 0.1);
+      }
+    }
+
+    .btn-sheet-primary-download {
+      background: linear-gradient(135deg, #10b981 0%, #059669 100%);
+      color: #ffffff;
+      border: none;
+      border-radius: 980px;
+      padding: 8px 22px;
+      font-size: 13px;
+      font-weight: 600;
+      cursor: pointer;
+      box-shadow: 0 4px 14px rgba(16, 185, 129, 0.35);
+      transition: all 0.2s cubic-bezier(0.16, 1, 0.3, 1);
+
+      &:hover:not(:disabled) {
+        transform: translateY(-1px);
+        box-shadow: 0 6px 18px rgba(16, 185, 129, 0.45);
+      }
+
+      &:active:not(:disabled) {
+        transform: scale(0.98);
+      }
+
+      &:disabled {
+        opacity: 0.6;
+        cursor: not-allowed;
+      }
+    }
+  }
+}
+

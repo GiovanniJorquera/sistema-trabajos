@@ -4,11 +4,13 @@ const {
   obtenerTrabajos,
   asignarCuadrilla,
   asignarCuadrillaMasivo,
-  obtenerCargaCuadrillas
+  obtenerCargaCuadrillas,
+  exportarCierre
 } = require("../controllers/trabajo.controller");
 
 const router = express.Router();
 
+router.get("/exportar-cierre", verificarToken, permitirRoles("ADMIN", "OFICINA", "CONTADOR"), exportarCierre);
 router.get("/", verificarToken, obtenerTrabajos);
 router.get("/cuadrillas-carga", verificarToken, obtenerCargaCuadrillas);
 router.put("/:id/cuadrilla", verificarToken, permitirRoles("ADMIN", "OFICINA", "CONTADOR"), asignarCuadrilla);
