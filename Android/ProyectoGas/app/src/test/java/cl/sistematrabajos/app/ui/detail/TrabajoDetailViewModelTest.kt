@@ -1,15 +1,27 @@
 package cl.sistematrabajos.app.ui.detail
 
 import cl.sistematrabajos.app.MainDispatcherRule
+import cl.sistematrabajos.app.data.local.CierrePendienteEntity
+import cl.sistematrabajos.app.data.local.CierreQueueStore
 import cl.sistematrabajos.app.data.repository.TrabajosRepository
+import cl.sistematrabajos.app.location.GpsCoordinates
+import cl.sistematrabajos.app.location.LocationProvider
+import cl.sistematrabajos.app.media.PhotoCompressor
+import cl.sistematrabajos.app.model.CierreResponse
 import cl.sistematrabajos.app.model.HealthResponse
 import cl.sistematrabajos.app.model.LoginRequest
 import cl.sistematrabajos.app.model.LoginResponse
 import cl.sistematrabajos.app.model.Trabajo
 import cl.sistematrabajos.app.model.TrabajosResponse
 import cl.sistematrabajos.app.network.ApiService
+import cl.sistematrabajos.app.sync.SyncScheduler
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.test.runTest
+import okhttp3.MultipartBody
+import okhttp3.RequestBody
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -34,6 +46,42 @@ class TrabajoDetailViewModelTest {
 
         override suspend fun getTrabajos(tipo: String?, estado: String?): Response<TrabajosResponse> =
             Response.success(TrabajosResponse(true, listOf(trabajo), 1))
+
+        override suspend fun enviarCierre(
+            trabajoId: Int,
+            foto: MultipartBody.Part,
+            payload: RequestBody
+        ): Response<CierreResponse> = Response.success(CierreResponse(true))
+    }
+
+    private class InMemoryQueueStore : CierreQueueStore {
+        val items = MutableStateFlow<List<CierrePendienteEntity>>(emptyList())
+
+        override suspend fun enqueue(cierre: CierrePendienteEntity) {
+            items.value = items.value.filterNot { it.clientEventId == cierre.clientEventId } + cierre
+        }
+
+        override suspend fun getPendingSync(): List<CierrePendienteEntity> =
+            items.value.filter { !it.synced }
+
+        override fun observePendingTrabajoIds(): Flow<List<Int>> =
+            items.map { list -> list.filter { !it.synced }.map { it.trabajoId } }
+
+        override suspend fun markAsSynced(clientEventId: String) {
+            items.value = items.value.map {
+                if (it.clientEventId == clientEventId) it.copy(synced = true) else it
+            }
+        }
+
+        override suspend fun getByClientEventId(clientEventId: String): CierrePendienteEntity? =
+            items.value.find { it.clientEventId == clientEventId }
+    }
+
+    private class FakeSyncScheduler : SyncScheduler {
+        var scheduledCount = 0
+        override fun scheduleSync() {
+            scheduledCount++
+        }
     }
 
     private fun crearTrabajo(
@@ -58,10 +106,28 @@ class TrabajoDetailViewModelTest {
         medidor = medidor
     )
 
-    private fun createViewModel(trabajo: Trabajo): TrabajoDetailViewModel {
+    private fun createViewModel(
+        trabajo: Trabajo,
+        gps: GpsCoordinates? = GpsCoordinates(-36.8201, -73.0444),
+        queueStore: CierreQueueStore = InMemoryQueueStore(),
+        syncScheduler: SyncScheduler = FakeSyncScheduler(),
+        compressedPath: String = "/app/files/compressed.jpg",
+        nowIso: String = "2026-11-28T14:30:00Z",
+        uuid: String = "evt-uuid-001"
+    ): TrabajoDetailViewModel {
         return TrabajoDetailViewModel(
             trabajosRepository = TrabajosRepository(FakeApiService(trabajo)),
-            trabajoId = trabajo.id
+            trabajoId = trabajo.id,
+            locationProvider = object : LocationProvider {
+                override suspend fun getCurrentLocation(): GpsCoordinates? = gps
+            },
+            photoCompressor = object : PhotoCompressor {
+                override suspend fun compressToJpeg(sourcePath: String, maxDimensionPx: Int, quality: Int) = compressedPath
+            },
+            cierreQueueStore = queueStore,
+            syncScheduler = syncScheduler,
+            nowIsoProvider = { nowIso },
+            uuidProvider = { uuid }
         )
     }
 
@@ -153,5 +219,59 @@ class TrabajoDetailViewModelTest {
 
         assertTrue(vm.confirmarCierre())
         assertNull(vm.cierreConfirmado.value?.numeroSello)
+    }
+
+    @Test
+    fun `confirmarCierre captura GPS real, comprime foto, preserva cerrado_en y encola en cola offline`() = runTest {
+        val queue = InMemoryQueueStore()
+        val scheduler = FakeSyncScheduler()
+        val vm = createViewModel(
+            trabajo = crearTrabajo(id = 42, tipo = "LECTURA", medidor = "M-778899"),
+            gps = GpsCoordinates(-36.8269, -73.0497),
+            queueStore = queue,
+            syncScheduler = scheduler,
+            compressedPath = "/data/user/0/app/files/cierres_pendientes/cierre_42.jpg",
+            nowIso = "2026-11-28T15:10:05Z",
+            uuid = "11111111-2222-3333-4444-555555555555"
+        )
+
+        vm.onPhotoCaptured("/tmp/raw_cam.jpg", "04521")
+        vm.onMedidorCoincideChanged(true)
+        vm.onAccionSelected("LECTURA EFECTIVA")
+
+        assertTrue(vm.confirmarCierre())
+
+        val queued = queue.getPendingSync()
+        assertEquals(1, queued.size)
+        val item = queued.first()
+        assertEquals("11111111-2222-3333-4444-555555555555", item.clientEventId)
+        assertEquals(42, item.trabajoId)
+        assertEquals("2026-11-28T15:10:05Z", item.cerradoEn)
+        assertEquals(-36.8269, item.gpsLat, 0.0001)
+        assertEquals(-73.0497, item.gpsLng, 0.0001)
+        assertEquals("/data/user/0/app/files/cierres_pendientes/cierre_42.jpg", item.fotoLocalPath)
+        assertFalse(item.synced)
+        assertEquals(1, scheduler.scheduledCount)
+    }
+
+    @Test
+    fun `confirmarCierre sin GPS disponible no encola cierre y muestra error`() = runTest {
+        val queue = InMemoryQueueStore()
+        val scheduler = FakeSyncScheduler()
+        val vm = createViewModel(
+            trabajo = crearTrabajo(id = 42, tipo = "LECTURA", medidor = "M-778899"),
+            gps = null,
+            queueStore = queue,
+            syncScheduler = scheduler
+        )
+
+        vm.onPhotoCaptured("/tmp/raw_cam.jpg", "04521")
+        vm.onMedidorCoincideChanged(true)
+        vm.confirmarCierre()
+
+        assertTrue(queue.getPendingSync().isEmpty())
+        assertEquals(0, scheduler.scheduledCount)
+        assertNull(vm.cierreConfirmado.value)
+        assertTrue(vm.formState.value.validationErrors.any { it.contains("GPS", ignoreCase = true) })
     }
 }

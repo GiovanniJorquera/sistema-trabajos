@@ -33,3 +33,12 @@ data class HealthResponse(
     @SerializedName("status") val status: String,
     @SerializedName("message") val message: String?
 )
+
+data class CierreResponse(
+    @SerializedName("success") val success: Boolean,
+    @SerializedName("idempotente") val idempotente: Boolean? = null,
+    @SerializedName("trabajo_id") val trabajoId: Int? = null,
+    @SerializedName("lectura_ocr_id") val lecturaOcrId: Int? = null,
+    @SerializedName("foto_url") val fotoUrl: String? = null,
+    @SerializedName("message") val message: String? = null
+)

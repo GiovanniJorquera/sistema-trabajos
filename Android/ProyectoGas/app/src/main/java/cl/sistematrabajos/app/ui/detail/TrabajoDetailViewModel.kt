@@ -2,14 +2,23 @@ package cl.sistematrabajos.app.ui.detail
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import cl.sistematrabajos.app.data.local.CierrePendienteEntity
+import cl.sistematrabajos.app.data.local.CierreQueueStore
+import cl.sistematrabajos.app.data.local.EmptyCierreQueueStore
 import cl.sistematrabajos.app.data.repository.TrabajosRepository
+import cl.sistematrabajos.app.location.LocationProvider
+import cl.sistematrabajos.app.media.PhotoCompressor
 import cl.sistematrabajos.app.model.Trabajo
 import cl.sistematrabajos.app.network.NetworkResult
+import cl.sistematrabajos.app.sync.NoOpSyncScheduler
+import cl.sistematrabajos.app.sync.SyncScheduler
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import java.time.Instant
+import java.util.UUID
 
 data class AccionOpcion(
     val label: String,
@@ -60,7 +69,11 @@ data class ClosureFormState(
 )
 
 data class CierreBorrador(
+    val clientEventId: String,
     val trabajoId: Int,
+    val cerradoEn: String,
+    val gpsLat: Double,
+    val gpsLng: Double,
     val fotoPath: String,
     val indiceConsumo: String?,
     val indiceOcrSugerido: String?,
@@ -74,7 +87,15 @@ data class CierreBorrador(
 
 class TrabajoDetailViewModel(
     private val trabajosRepository: TrabajosRepository,
-    private val trabajoId: Int
+    private val trabajoId: Int,
+    private val locationProvider: LocationProvider,
+    private val photoCompressor: PhotoCompressor = object : PhotoCompressor {
+        override suspend fun compressToJpeg(sourcePath: String, maxDimensionPx: Int, quality: Int) = sourcePath
+    },
+    private val cierreQueueStore: CierreQueueStore = EmptyCierreQueueStore,
+    private val syncScheduler: SyncScheduler = NoOpSyncScheduler,
+    private val nowIsoProvider: () -> String = { Instant.now().toString() },
+    private val uuidProvider: () -> String = { UUID.randomUUID().toString() }
 ) : ViewModel() {
 
     private val _trabajo = MutableStateFlow<Trabajo?>(null)
@@ -82,6 +103,9 @@ class TrabajoDetailViewModel(
 
     private val _isLoading = MutableStateFlow(false)
     val isLoading: StateFlow<Boolean> = _isLoading.asStateFlow()
+
+    private val _isSubmitting = MutableStateFlow(false)
+    val isSubmitting: StateFlow<Boolean> = _isSubmitting.asStateFlow()
 
     private val _errorMessage = MutableStateFlow<String?>(null)
     val errorMessage: StateFlow<String?> = _errorMessage.asStateFlow()
@@ -253,18 +277,76 @@ class TrabajoDetailViewModel(
             null
         }
 
-        _cierreConfirmado.value = CierreBorrador(
-            trabajoId = currentTrabajo.id,
-            fotoPath = state.fotoPath!!,
-            indiceConsumo = indiceTrimmed.ifBlank { null },
-            indiceOcrSugerido = state.ocrSugerido,
-            corregidoPorTrabajador = state.corregidoPorTrabajador,
-            medidorDetectado = medidorDetectado,
-            hayDiscrepanciaMedidor = hayDiscrepancia,
-            accion = accionObj!!.label,
-            resultado = accionObj.resultado,
-            numeroSello = selloFinal
-        )
+        val rawPhotoPath = state.fotoPath!!
+        val clientEventId = uuidProvider()
+        val cerradoEn = nowIsoProvider()
+
+        viewModelScope.launch {
+            _isSubmitting.value = true
+            try {
+                val gps = locationProvider.getCurrentLocation()
+                if (gps == null) {
+                    _formState.update {
+                        it.copy(
+                            validationErrors = listOf(
+                                "No se pudo obtener la ubicación GPS. Activa la ubicación e intenta nuevamente."
+                            )
+                        )
+                    }
+                    return@launch
+                }
+
+                val compressedPath = photoCompressor.compressToJpeg(rawPhotoPath)
+
+                val entity = CierrePendienteEntity(
+                    clientEventId = clientEventId,
+                    trabajoId = currentTrabajo.id,
+                    cerradoEn = cerradoEn,
+                    gpsLat = gps.lat,
+                    gpsLng = gps.lng,
+                    indiceConsumo = indiceTrimmed.ifBlank { null },
+                    indiceOcrSugerido = state.ocrSugerido,
+                    corregidoPorTrabajador = state.corregidoPorTrabajador,
+                    medidorDetectado = medidorDetectado,
+                    hayDiscrepanciaMedidor = hayDiscrepancia,
+                    accion = accionObj!!.label,
+                    resultado = accionObj.resultado,
+                    numeroSello = selloFinal,
+                    fotoLocalPath = compressedPath,
+                    synced = false
+                )
+
+                cierreQueueStore.enqueue(entity)
+                syncScheduler.scheduleSync()
+
+                _cierreConfirmado.value = CierreBorrador(
+                    clientEventId = clientEventId,
+                    trabajoId = currentTrabajo.id,
+                    cerradoEn = cerradoEn,
+                    gpsLat = gps.lat,
+                    gpsLng = gps.lng,
+                    fotoPath = compressedPath,
+                    indiceConsumo = entity.indiceConsumo,
+                    indiceOcrSugerido = entity.indiceOcrSugerido,
+                    corregidoPorTrabajador = entity.corregidoPorTrabajador,
+                    medidorDetectado = entity.medidorDetectado,
+                    hayDiscrepanciaMedidor = entity.hayDiscrepanciaMedidor,
+                    accion = entity.accion,
+                    resultado = entity.resultado,
+                    numeroSello = entity.numeroSello
+                )
+            } catch (e: Exception) {
+                _formState.update {
+                    it.copy(
+                        validationErrors = listOf(
+                            "Error al preparar el cierre offline: ${e.message ?: "error desconocido"}"
+                        )
+                    )
+                }
+            } finally {
+                _isSubmitting.value = false
+            }
+        }
         return true
     }
 }

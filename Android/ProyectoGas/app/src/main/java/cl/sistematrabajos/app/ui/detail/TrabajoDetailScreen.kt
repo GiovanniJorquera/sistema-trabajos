@@ -31,10 +31,17 @@ fun TrabajoDetailScreen(
     val context = LocalContext.current
     val trabajo by viewModel.trabajo.collectAsState()
     val isLoading by viewModel.isLoading.collectAsState()
+    val isSubmitting by viewModel.isSubmitting.collectAsState()
     val errorMessage by viewModel.errorMessage.collectAsState()
     val formState by viewModel.formState.collectAsState()
     val acciones by viewModel.accionesDisponibles.collectAsState()
     val cierreConfirmado by viewModel.cierreConfirmado.collectAsState()
+
+    LaunchedEffect(cierreConfirmado) {
+        if (cierreConfirmado != null) {
+            onNavigateBack()
+        }
+    }
 
     var showCamera by remember { mutableStateOf(false) }
     var permissionError by remember { mutableStateOf<String?>(null) }
@@ -347,12 +354,12 @@ fun TrabajoDetailScreen(
                         ) {
                             Column(modifier = Modifier.padding(12.dp)) {
                                 Text(
-                                    text = "Cierre validado (${cierreConfirmado!!.accion} → ${cierreConfirmado!!.resultado})",
+                                    text = "Cierre encolado (${cierreConfirmado!!.accion} → ${cierreConfirmado!!.resultado})",
                                     fontWeight = FontWeight.Bold,
                                     color = MaterialTheme.colorScheme.onPrimaryContainer
                                 )
                                 Text(
-                                    text = "Listo para encolar y sincronizar en terreno.",
+                                    text = "GPS: ${cierreConfirmado!!.gpsLat}, ${cierreConfirmado!!.gpsLng} | Hora: ${cierreConfirmado!!.cerradoEn}",
                                     style = MaterialTheme.typography.bodySmall,
                                     color = MaterialTheme.colorScheme.onPrimaryContainer
                                 )
@@ -362,9 +369,10 @@ fun TrabajoDetailScreen(
 
                     Button(
                         onClick = { viewModel.confirmarCierre() },
+                        enabled = !isSubmitting,
                         modifier = Modifier.fillMaxWidth()
                     ) {
-                        Text("Cerrar Trabajo y Confirmar")
+                        Text(if (isSubmitting) "Capturando GPS y encolando..." else "Cerrar Trabajo y Confirmar")
                     }
                 }
             }
