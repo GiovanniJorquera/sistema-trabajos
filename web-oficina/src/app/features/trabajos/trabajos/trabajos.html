@@ -16,7 +16,17 @@
 			<p class="eyebrow">OPERACIONES</p>
 			<h1>Gestión de trabajos</h1>
 		</div>
-		<span class="result-count" *ngIf="!cargando">{{ totalTrabajos }} resultados</span>
+		<div class="heading-actions">
+			<button
+				type="button"
+				class="btn btn-success btn-sm"
+				[disabled]="exportando"
+				(click)="exportarNovedades()">
+				{{ exportando ? 'Exportando...' : 'Exportar Novedades (.xlsx)' }}
+			</button>
+			<span class="result-count" *ngIf="!cargando && vistaActual !== 'ALERTAS'">{{ totalTrabajos }} resultados</span>
+			<span class="result-count" *ngIf="!cargandoAlertas && vistaActual === 'ALERTAS'">{{ alertas.length }} alertas</span>
+		</div>
 	</div>
 
 	<section class="filters" aria-label="Filtros de trabajos">
@@ -28,9 +38,37 @@
 			<label for="fechaHasta">Fecha hasta</label>
 			<input id="fechaHasta" type="date" [(ngModel)]="filtros.fecha_hasta">
 		</div>
-		<div class="field" *ngIf="usuarioActual?.rol === 'ADMIN'">
+		<div class="field">
+			<label for="tipoTrabajo">Tipo de Trabajo</label>
+			<select id="tipoTrabajo" [(ngModel)]="filtros.tipo">
+				<option value="">Todos</option>
+				<option value="LECTURA">LECTURA</option>
+				<option value="CORTE">CORTE</option>
+				<option value="REPOSICION">REPOSICION</option>
+			</select>
+		</div>
+		<div class="field" *ngIf="usuarioActual?.rol === 'ADMIN' && vistaActual !== 'ALERTAS'">
 			<label for="cuadrilla">Cuadrilla</label>
 			<input id="cuadrilla" type="text" placeholder="Nombre, ID o código" [(ngModel)]="filtros.cuadrilla_id">
+		</div>
+		<div class="field" *ngIf="vistaActual === 'ALERTAS'">
+			<label for="tipoAlerta">Tipo de alerta</label>
+			<select id="tipoAlerta" [(ngModel)]="filtroTipoAlerta" (ngModelChange)="cargarAlertas()">
+				<option value="">Todas</option>
+				<option value="MEDIDOR_DISCREPANTE">MEDIDOR_DISCREPANTE</option>
+				<option value="MEDIDOR_NUEVO">MEDIDOR_NUEVO</option>
+				<option value="CONFLICTO_RESULTADO">CONFLICTO_RESULTADO</option>
+				<option value="CONFLICTO_CUADRILLA">CONFLICTO_CUADRILLA</option>
+			</select>
+		</div>
+		<div class="field" *ngIf="vistaActual === 'ALERTAS'">
+			<label for="estadoAlerta">Estado alerta</label>
+			<select id="estadoAlerta" [(ngModel)]="filtroEstadoAlerta" (ngModelChange)="cargarAlertas()">
+				<option value="PENDIENTE">PENDIENTE</option>
+				<option value="RESUELTA">RESUELTA</option>
+				<option value="DESCARTADA">DESCARTADA</option>
+				<option value="">Todas</option>
+			</select>
 		</div>
 		<div class="filter-actions">
 			<button type="button" class="btn btn-primary" (click)="cambiarFiltros()">Filtrar</button>
@@ -46,13 +84,14 @@
 			[class]="'tab tab-' + vista.color"
 			(click)="cambiarVista(vista.clave)">
 			<span class="tab-dot"></span>{{ vista.etiqueta }}
-			<span *ngIf="conteos" class="tab-count">{{ conteos[vista.clave] ?? 0 }}</span>
+			<span *ngIf="conteos || vista.clave === 'ALERTAS'" class="tab-count">{{ conteoTab(vista.clave) }}</span>
 		</button>
 	</nav>
 
 	<div *ngIf="mensajeError" class="alert alert-danger">{{ mensajeError }}</div>
 
-	<section class="table-panel">
+	<!-- Vista de Trabajos estándar -->
+	<section *ngIf="vistaActual !== 'ALERTAS'" class="table-panel">
 		<div *ngIf="cargando" class="loading">Cargando trabajos...</div>
 
 		<div *ngIf="!cargando && trabajos.length > 0" class="table-responsive">
@@ -107,4 +146,165 @@
 			<p>Prueba otra vista o ajusta el rango de fechas.</p>
 		</div>
 	</section>
+
+	<!-- Bandeja de Alertas pendientes -->
+	<section *ngIf="vistaActual === 'ALERTAS'" class="table-panel">
+		<div *ngIf="cargandoAlertas" class="loading">Cargando alertas...</div>
+
+		<div *ngIf="!cargandoAlertas && alertas.length > 0" class="table-responsive">
+			<table class="table align-middle mb-0">
+				<thead>
+					<tr>
+						<th>Alerta</th>
+						<th>Tipo alerta</th>
+						<th>Trabajo / Aviso</th>
+						<th>Excel</th>
+						<th>Terreno</th>
+						<th>Estado</th>
+						<th>Acciones</th>
+					</tr>
+				</thead>
+				<tbody>
+					<tr *ngFor="let alerta of alertas">
+						<td class="id-cell">#{{ alerta.id }}</td>
+						<td><span class="type-label">{{ alerta.tipo_alerta }}</span></td>
+						<td>
+							{{ alerta.aviso || ('#' + alerta.trabajo_id) }}
+							<small>{{ alerta.cuenta_contrato || 'Sin cuenta' }} · {{ alerta.tipo }}</small>
+						</td>
+						<td>{{ alerta.valor_excel || '—' }}</td>
+						<td>{{ alerta.valor_terreno || '—' }}</td>
+						<td><span class="status" [class]="'status-' + alerta.estado.toLowerCase()">{{ alerta.estado }}</span></td>
+						<td>
+							<button type="button" class="btn btn-outline-primary btn-sm" (click)="abrirPanelAlerta(alerta)">
+								Revisar
+							</button>
+						</td>
+					</tr>
+				</tbody>
+			</table>
+		</div>
+
+		<div *ngIf="!cargandoAlertas && alertas.length === 0" class="empty-state">
+			<h2>No hay alertas para mostrar</h2>
+			<p>No se encontraron discrepancias con los filtros seleccionados.</p>
+		</div>
+	</section>
+
+	<!-- Panel lateral / modal de revisión de alerta -->
+	<div *ngIf="alertaSeleccionada" class="review-backdrop" (click)="cerrarPanelAlerta()">
+		<aside class="review-panel" (click)="$event.stopPropagation()" aria-label="Panel de revisión de alerta">
+			<div class="review-header">
+				<div>
+					<p class="eyebrow">REVISIÓN DE DISCREPANCIA</p>
+					<h2>Alerta #{{ alertaSeleccionada.id }} · {{ alertaSeleccionada.tipo_alerta }}</h2>
+				</div>
+				<button type="button" class="btn btn-light btn-sm" (click)="cerrarPanelAlerta()">Cerrar</button>
+			</div>
+
+			<div class="review-meta">
+				<div><strong>Aviso:</strong> {{ alertaSeleccionada.aviso || ('#' + alertaSeleccionada.trabajo_id) }}</div>
+				<div><strong>Cuenta Contrato:</strong> {{ alertaSeleccionada.cuenta_contrato || 'Sin cuenta' }}</div>
+				<div><strong>Tipo:</strong> {{ alertaSeleccionada.tipo || '—' }}</div>
+				<div><strong>Cuadrilla / Trabajador:</strong> {{ alertaSeleccionada.cuadrilla_nombre || '—' }} / {{ alertaSeleccionada.trabajador_nombre || '—' }}</div>
+				<div><strong>Índice de Consumo (OCR):</strong> {{ alertaSeleccionada.indice_consumo || '—' }} <small *ngIf="alertaSeleccionada.indice_ocr_sugerido">(sugerido: {{ alertaSeleccionada.indice_ocr_sugerido }})</small></div>
+				<div><strong>GPS / Captura:</strong> {{ alertaSeleccionada.gps_lat ?? '—' }}, {{ alertaSeleccionada.gps_lng ?? '—' }} · {{ alertaSeleccionada.capturado_en || '—' }}</div>
+			</div>
+
+			<div class="evidence-box">
+				<h3>Evidencia fotográfica</h3>
+				<div *ngIf="cargandoFoto" class="text-muted">Cargando fotografía...</div>
+				<img
+					*ngIf="fotoObjectUrl"
+					[src]="fotoObjectUrl"
+					[class.expanded]="fotoAmpliada"
+					alt="Foto de evidencia en terreno"
+					(click)="fotoAmpliada = !fotoAmpliada">
+				<p *ngIf="fotoObjectUrl" class="photo-hint">Clic en la imagen para {{ fotoAmpliada ? 'reducir' : 'ampliar' }}</p>
+				<p *ngIf="!cargandoFoto && !fotoObjectUrl" class="text-muted">Sin fotografía asociada.</p>
+			</div>
+
+			<div class="comparison-box">
+				<h3>Excel vs. Terreno</h3>
+				<table class="table table-bordered table-sm mb-0">
+					<thead>
+						<tr>
+							<th>Campo</th>
+							<th>Excel</th>
+							<th>Terreno</th>
+						</tr>
+					</thead>
+					<tbody>
+						<tr>
+							<td>Valor en conflicto</td>
+							<td>{{ alertaSeleccionada.valor_excel || '—' }}</td>
+							<td>{{ alertaSeleccionada.valor_terreno || '—' }}</td>
+						</tr>
+						<tr>
+							<td>Medidor</td>
+							<td>{{ alertaSeleccionada.medidor || '—' }}</td>
+							<td>{{ alertaSeleccionada.medidor_detectado || alertaSeleccionada.medidor || '—' }}</td>
+						</tr>
+						<tr>
+							<td>Resultado / Acción</td>
+							<td>—</td>
+							<td>{{ alertaSeleccionada.resultado || '—' }} ({{ alertaSeleccionada.accion || '—' }})</td>
+						</tr>
+					</tbody>
+				</table>
+			</div>
+
+			<div class="supervisor-note">
+				<label for="obsSupervisor">Observación del supervisor (opcional)</label>
+				<textarea
+					id="obsSupervisor"
+					rows="2"
+					[(ngModel)]="observacionSupervisor"
+					placeholder="Motivo de la decisión o instrucción para terreno"></textarea>
+			</div>
+
+			<div class="review-actions" *ngIf="alertaSeleccionada.estado === 'PENDIENTE'">
+				<ng-container *ngIf="esAlertaMedidor(alertaSeleccionada)">
+					<button
+						type="button"
+						class="btn btn-primary btn-sm"
+						[disabled]="resolviendoAlerta"
+						(click)="resolverAlertaSeleccionada('APROBAR_MEDIDOR')">
+						Aprobar actualización
+					</button>
+					<button
+						type="button"
+						class="btn btn-outline-secondary btn-sm"
+						[disabled]="resolviendoAlerta"
+						(click)="resolverAlertaSeleccionada('DESCARTAR')">
+						Descartar / Mantener Excel
+					</button>
+				</ng-container>
+
+				<ng-container *ngIf="!esAlertaMedidor(alertaSeleccionada)">
+					<button
+						type="button"
+						class="btn btn-primary btn-sm"
+						[disabled]="resolviendoAlerta"
+						(click)="resolverAlertaSeleccionada('MANTENER_TERRENO')">
+						Mantener Terreno
+					</button>
+					<button
+						type="button"
+						class="btn btn-outline-warning btn-sm"
+						[disabled]="resolviendoAlerta"
+						(click)="resolverAlertaSeleccionada('ACEPTAR_EXCEL')">
+						Aceptar Excel
+					</button>
+					<button
+						type="button"
+						class="btn btn-outline-danger btn-sm"
+						[disabled]="resolviendoAlerta"
+						(click)="resolverAlertaSeleccionada('REABRIR_TRABAJO')">
+						Reabrir para reintento
+					</button>
+				</ng-container>
+			</div>
+		</aside>
+	</div>
 </main>

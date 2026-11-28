@@ -1,8 +1,13 @@
-import { Component, OnInit } from '@angular/core';
+import { Component, OnDestroy, OnInit } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { Router, RouterLink } from '@angular/router';
 import { TrabajoService } from '../../../core/services/trabajo';
+import {
+  AccionResolucionAlerta,
+  AlertaDiscrepancia,
+  AlertaService
+} from '../../../core/services/alerta';
 import { AuthService } from '../../../core/services/auth';
 
 @Component({
@@ -12,12 +17,13 @@ import { AuthService } from '../../../core/services/auth';
   templateUrl: './trabajos.html',
   styleUrls: ['./trabajos.scss']
 })
-export class TrabajosComponent implements OnInit {
+export class TrabajosComponent implements OnInit, OnDestroy {
   vistas = [
     { clave: 'PENDIENTES', etiqueta: 'Pendientes', color: 'warning' },
     { clave: 'CORTE', etiqueta: 'Cortes', color: 'danger' },
     { clave: 'REPOSICION', etiqueta: 'Reposiciones', color: 'success' },
-    { clave: 'FALLIDAS', etiqueta: 'Fallidas', color: 'secondary' }
+    { clave: 'FALLIDAS', etiqueta: 'Fallidas', color: 'secondary' },
+    { clave: 'ALERTAS', etiqueta: 'Alertas pendientes', color: 'danger' }
   ];
 
   vistaActual = 'PENDIENTES';
@@ -28,17 +34,34 @@ export class TrabajosComponent implements OnInit {
   offset = 0;
   readonly opcionesLimite = [250, 500, 1000];
   cargando = false;
+  exportando = false;
   mensajeError = '';
   usuarioActual: any = null;
 
   filtros = {
     fecha_desde: '',
     fecha_hasta: '',
-    cuadrilla_id: ''
+    cuadrilla_id: '',
+    tipo: ''
   };
+
+  // Alertas de discrepancia
+  alertas: AlertaDiscrepancia[] = [];
+  pendientesAlertas = 0;
+  cargandoAlertas = false;
+  filtroEstadoAlerta = 'PENDIENTE';
+  filtroTipoAlerta = '';
+
+  alertaSeleccionada: AlertaDiscrepancia | null = null;
+  observacionSupervisor = '';
+  resolviendoAlerta = false;
+  fotoObjectUrl: string | null = null;
+  cargandoFoto = false;
+  fotoAmpliada = false;
 
   constructor(
     private trabajoService: TrabajoService,
+    private alertaService: AlertaService,
     private authService: AuthService,
     private router: Router
   ) {}
@@ -48,6 +71,11 @@ export class TrabajosComponent implements OnInit {
       this.usuarioActual = user;
     });
     this.cargarTrabajos();
+    this.cargarAlertas();
+  }
+
+  ngOnDestroy(): void {
+    this.liberarFotoUrl();
   }
 
   cargarTrabajos(): void {
@@ -55,7 +83,7 @@ export class TrabajosComponent implements OnInit {
     this.mensajeError = '';
 
     this.trabajoService.obtenerTrabajos({
-      vista: this.vistaActual,
+      vista: this.vistaActual === 'ALERTAS' ? 'PENDIENTES' : this.vistaActual,
       fecha_desde: this.filtros.fecha_desde || undefined,
       fecha_hasta: this.filtros.fecha_hasta || undefined,
       cuadrilla_id: this.filtros.cuadrilla_id || undefined,
@@ -79,17 +107,44 @@ export class TrabajosComponent implements OnInit {
     });
   }
 
+  cargarAlertas(): void {
+    this.cargandoAlertas = true;
+    this.alertaService.obtenerAlertas({
+      estado: this.filtroEstadoAlerta || undefined,
+      tipo_alerta: this.filtroTipoAlerta || undefined
+    }).subscribe({
+      next: respuesta => {
+        this.cargandoAlertas = false;
+        this.alertas = respuesta.success ? respuesta.data || [] : [];
+        this.pendientesAlertas = respuesta.success ? respuesta.pendientes ?? 0 : 0;
+      },
+      error: error => {
+        this.cargandoAlertas = false;
+        this.alertas = [];
+        console.error(error);
+      }
+    });
+  }
+
   cambiarVista(vista: string): void {
     if (this.vistaActual !== vista) {
       this.vistaActual = vista;
       this.offset = 0;
-      this.cargarTrabajos();
+      if (vista === 'ALERTAS') {
+        this.cargarAlertas();
+      } else {
+        this.cargarTrabajos();
+      }
     }
   }
 
   cambiarFiltros(): void {
     this.offset = 0;
-    this.cargarTrabajos();
+    if (this.vistaActual === 'ALERTAS') {
+      this.cargarAlertas();
+    } else {
+      this.cargarTrabajos();
+    }
   }
 
   cambiarLimite(limite: number): void {
@@ -111,9 +166,114 @@ export class TrabajosComponent implements OnInit {
   }
 
   limpiarFiltros(): void {
-    this.filtros = { fecha_desde: '', fecha_hasta: '', cuadrilla_id: '' };
+    this.filtros = { fecha_desde: '', fecha_hasta: '', cuadrilla_id: '', tipo: '' };
+    this.filtroEstadoAlerta = 'PENDIENTE';
+    this.filtroTipoAlerta = '';
     this.offset = 0;
-    this.cargarTrabajos();
+    if (this.vistaActual === 'ALERTAS') {
+      this.cargarAlertas();
+    } else {
+      this.cargarTrabajos();
+    }
+  }
+
+  exportarNovedades(): void {
+    this.exportando = true;
+    this.mensajeError = '';
+
+    this.trabajoService.exportarNovedades({
+      fecha_desde: this.filtros.fecha_desde || undefined,
+      fecha_hasta: this.filtros.fecha_hasta || undefined,
+      tipo: this.filtros.tipo || undefined
+    }).subscribe({
+      next: blob => {
+        this.exportando = false;
+        const url = URL.createObjectURL(blob);
+        const enlace = document.createElement('a');
+        enlace.href = url;
+        enlace.download = 'novedades-trabajos.xlsx';
+        document.body.appendChild(enlace);
+        enlace.click();
+        enlace.remove();
+        URL.revokeObjectURL(url);
+      },
+      error: error => {
+        this.exportando = false;
+        this.mensajeError = 'Error al exportar el reporte .xlsx.';
+        console.error(error);
+      }
+    });
+  }
+
+  abrirPanelAlerta(alerta: AlertaDiscrepancia): void {
+    this.alertaSeleccionada = alerta;
+    this.observacionSupervisor = '';
+    this.fotoAmpliada = false;
+    this.liberarFotoUrl();
+
+    if (alerta.foto_url) {
+      this.cargandoFoto = true;
+      this.alertaService.obtenerFotoEvidencia(alerta.foto_url).subscribe({
+        next: blob => {
+          this.cargandoFoto = false;
+          this.fotoObjectUrl = URL.createObjectURL(blob);
+        },
+        error: () => {
+          this.cargandoFoto = false;
+          this.fotoObjectUrl = null;
+        }
+      });
+    }
+  }
+
+  cerrarPanelAlerta(): void {
+    this.alertaSeleccionada = null;
+    this.observacionSupervisor = '';
+    this.fotoAmpliada = false;
+    this.liberarFotoUrl();
+  }
+
+  resolverAlertaSeleccionada(accion: AccionResolucionAlerta): void {
+    if (!this.alertaSeleccionada || this.resolviendoAlerta) {
+      return;
+    }
+
+    this.resolviendoAlerta = true;
+    this.alertaService.resolverAlerta(
+      this.alertaSeleccionada.id,
+      accion,
+      this.observacionSupervisor.trim() || undefined
+    ).subscribe({
+      next: () => {
+        this.resolviendoAlerta = false;
+        this.cerrarPanelAlerta();
+        this.cargarAlertas();
+        this.cargarTrabajos();
+      },
+      error: error => {
+        this.resolviendoAlerta = false;
+        this.mensajeError = 'Error al resolver la alerta.';
+        console.error(error);
+      }
+    });
+  }
+
+  esAlertaMedidor(alerta: AlertaDiscrepancia | null): boolean {
+    return !!alerta && (alerta.tipo_alerta === 'MEDIDOR_DISCREPANTE' || alerta.tipo_alerta === 'MEDIDOR_NUEVO');
+  }
+
+  conteoTab(clave: string): number {
+    if (clave === 'ALERTAS') {
+      return this.pendientesAlertas;
+    }
+    return this.conteos ? (this.conteos[clave] ?? 0) : 0;
+  }
+
+  private liberarFotoUrl(): void {
+    if (this.fotoObjectUrl) {
+      URL.revokeObjectURL(this.fotoObjectUrl);
+      this.fotoObjectUrl = null;
+    }
   }
 
   get primerResultado(): number {
