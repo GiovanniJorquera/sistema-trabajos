@@ -1,6 +1,6 @@
 package cl.sistematrabajos.app.data.repository
 
-import cl.sistematrabajos.app.data.local.TokenManager
+import cl.sistematrabajos.app.data.local.SessionStorage
 import cl.sistematrabajos.app.model.LoginRequest
 import cl.sistematrabajos.app.network.ApiService
 import cl.sistematrabajos.app.network.NetworkResult
@@ -8,11 +8,13 @@ import kotlinx.coroutines.flow.Flow
 
 class AuthRepository(
     private val apiService: ApiService,
-    private val tokenManager: TokenManager
+    private val tokenManager: SessionStorage
 ) {
     val tokenFlow: Flow<String?> = tokenManager.tokenFlow
     val usuarioNombreFlow: Flow<String?> = tokenManager.usuarioNombreFlow
     val cuadrillaNombreFlow: Flow<String?> = tokenManager.cuadrillaNombreFlow
+    val trabajadorIdFlow: Flow<Int?> = tokenManager.trabajadorIdFlow
+    val cuadrillaIdFlow: Flow<Int?> = tokenManager.cuadrillaIdFlow
 
     suspend fun login(nombreUsuario: String, password: String): NetworkResult<Boolean> {
         return try {
@@ -23,7 +25,9 @@ class AuthRepository(
                     tokenManager.saveSession(
                         token = body.token,
                         usuarioNombre = body.usuario.nombre,
-                        cuadrillaNombre = body.usuario.nombreCuadrilla ?: "Sin cuadrilla"
+                        cuadrillaNombre = body.usuario.nombreCuadrilla ?: "Sin cuadrilla",
+                        trabajadorId = body.usuario.trabajadorId,
+                        cuadrillaId = body.usuario.cuadrillaId
                     )
                     NetworkResult.Success(true)
                 } else {
