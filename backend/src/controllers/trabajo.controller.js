@@ -3,7 +3,7 @@ const { registrarAuditoria } = require("../utils/auditoria");
 
 const obtenerTrabajos = async (req, res) => {
   try {
-    const { rol, trabajador_id } = req.usuario;
+    const { rol, trabajador_id, cuadrilla_id } = req.usuario;
     const { vista, fecha_desde, fecha_hasta, cuadrilla } = req.query;
     const limit = req.query.limit === undefined ? 250 : Number(req.query.limit);
     const offset = req.query.offset === undefined ? 0 : Number(req.query.offset);
@@ -66,6 +66,7 @@ const obtenerTrabajos = async (req, res) => {
         t.estado_plataforma,
         t.resultado,
         t.trabajador_id,
+        tr.nombre AS trabajador_nombre,
         c.id AS cuadrilla_id,
         c.nombre AS cuadrilla_nombre
       FROM trabajos t
@@ -83,8 +84,13 @@ const obtenerTrabajos = async (req, res) => {
         });
       }
 
-      sql += " AND t.trabajador_id = ?";
-      params.push(trabajador_id);
+      if (cuadrilla_id) {
+        sql += " AND (t.trabajador_id = ? OR t.cuadrilla_id = ?)";
+        params.push(trabajador_id, cuadrilla_id);
+      } else {
+        sql += " AND t.trabajador_id = ?";
+        params.push(trabajador_id);
+      }
     } else if (rol === "OFICINA") {
       return res.status(403).json({
         success: false,
@@ -172,13 +178,22 @@ const obtenerTrabajos = async (req, res) => {
 
     const [rows] = await pool.query(sql, [...params, limit, offset]);
 
+    const data = rol === "TRABAJADOR"
+      ? rows.map((row) => ({
+          ...row,
+          es_mi_ruta:
+            row.trabajador_id === trabajador_id ||
+            (row.trabajador_id === null && cuadrilla_id != null && row.cuadrilla_id === cuadrilla_id)
+        }))
+      : rows;
+
     return res.json({
       success: true,
       total,
       conteos,
       limit,
       offset,
-      data: rows
+      data
     });
   } catch (error) {
     console.error("Error al consultar trabajos:", error);
@@ -225,8 +240,13 @@ const obtenerTrabajadoresTrabajos = async (req, res) => {
         });
       }
 
-      sql += " AND t.trabajador_id = ?";
-      params.push(trabajador_id);
+      if (cuadrilla_id) {
+        sql += " AND (t.trabajador_id = ? OR t.cuadrilla_id = ?)";
+        params.push(trabajador_id, cuadrilla_id);
+      } else {
+        sql += " AND t.trabajador_id = ?";
+        params.push(trabajador_id);
+      }
     } else if (rol === "OFICINA") {
       return res.status(403).json({
         success: false,

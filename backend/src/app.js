@@ -6,6 +6,7 @@ const personalRoutes = require("./routes/personal.routes");
 const importRoutes = require("./routes/import.routes");
 const authRoutes = require("./routes/auth.routes");
 const trabajoRoutes = require("./routes/trabajo.routes");
+const evidenciaRoutes = require("./routes/evidencia.routes");
 
 const app = express();
 
@@ -22,5 +23,6 @@ app.use("/api", personalRoutes);
 app.use("/api/importaciones", importRoutes);
 app.use("/api/auth", authRoutes);
 app.use("/api/trabajos", trabajoRoutes);
+app.use("/api/evidencias", evidenciaRoutes);
 
 module.exports = app;
