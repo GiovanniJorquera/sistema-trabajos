@@ -1,0 +1,540 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>PROTOTIPO — Flujo OCR Terreno (Android)</title>
+  <style>
+    :root {
+      --bg: #0f172a;
+      --surface: #1e293b;
+      --card: #ffffff;
+      --text: #0f172a;
+      --muted: #64748b;
+      --primary: #0284c7;
+      --primary-dark: #0369a1;
+      --success: #16a34a;
+      --warning: #d97706;
+      --danger: #dc2626;
+      --border: #e2e8f0;
+    }
+    * { box-sizing: border-box; font-family: system-ui, -apple-system, sans-serif; }
+    body {
+      margin: 0;
+      background: var(--bg);
+      color: #f8fafc;
+      min-height: 100vh;
+      padding: 24px;
+    }
+    .banner {
+      max-width: 1100px;
+      margin: 0 auto 20px;
+      background: #fef3c7;
+      color: #92400e;
+      padding: 10px 16px;
+      border-radius: 8px;
+      font-size: 13px;
+      font-weight: 600;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 8px;
+    }
+    .tabs {
+      max-width: 1100px;
+      margin: 0 auto 20px;
+      display: flex;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+    .tab-btn {
+      background: var(--surface);
+      color: #cbd5e1;
+      border: 1px solid #334155;
+      padding: 8px 14px;
+      border-radius: 8px;
+      cursor: pointer;
+      font-size: 13px;
+      font-weight: 600;
+    }
+    .tab-btn.active {
+      background: var(--primary);
+      color: white;
+      border-color: var(--primary);
+    }
+    .layout {
+      max-width: 1100px;
+      margin: 0 auto;
+      display: grid;
+      grid-template-columns: 390px 1fr;
+      gap: 24px;
+      align-items: start;
+    }
+    @media (max-width: 860px) {
+      .layout { grid-template-columns: 1fr; }
+    }
+    /* Phone frame */
+    .phone {
+      background: #f8fafc;
+      color: var(--text);
+      border-radius: 28px;
+      border: 8px solid #334155;
+      overflow: hidden;
+      box-shadow: 0 25px 50px -12px rgba(0,0,0,0.5);
+    }
+    .phone-header {
+      background: #0f172a;
+      color: white;
+      padding: 14px 16px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+    }
+    .badge {
+      font-size: 11px;
+      font-weight: 700;
+      padding: 3px 8px;
+      border-radius: 999px;
+      text-transform: uppercase;
+    }
+    .badge-corte { background: #fee2e2; color: #b91c1c; }
+    .badge-repo { background: #dcfce7; color: #15803d; }
+    .phone-body {
+      padding: 16px;
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+      max-height: 76vh;
+      overflow-y: auto;
+    }
+    .info-box {
+      background: white;
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 12px;
+      font-size: 13px;
+    }
+    .info-row {
+      display: flex;
+      justify-content: space-between;
+      margin-bottom: 4px;
+    }
+    .info-row:last-child { margin-bottom: 0; }
+    .label { color: var(--muted); }
+    .val { font-weight: 600; }
+    .section-title {
+      font-size: 12px;
+      font-weight: 700;
+      text-transform: uppercase;
+      color: var(--muted);
+      letter-spacing: 0.04em;
+      margin-bottom: 6px;
+    }
+    .ocr-box {
+      background: white;
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 12px;
+    }
+    .photo-preview {
+      background: #1e293b;
+      color: #e2e8f0;
+      border-radius: 8px;
+      padding: 14px;
+      text-align: center;
+      margin-bottom: 10px;
+      position: relative;
+      border: 2px dashed #475569;
+    }
+    .meter-display {
+      display: inline-flex;
+      background: #020617;
+      padding: 8px 14px;
+      border-radius: 6px;
+      font-family: monospace;
+      font-size: 22px;
+      letter-spacing: 3px;
+      border: 2px solid #38bdf8;
+      margin: 6px 0;
+    }
+    .meter-int { color: #f8fafc; }
+    .meter-dec { color: #f87171; border-left: 1px solid #475569; padding-left: 6px; margin-left: 6px; }
+    .btn {
+      width: 100%;
+      padding: 10px 14px;
+      border: none;
+      border-radius: 8px;
+      font-weight: 700;
+      font-size: 14px;
+      cursor: pointer;
+    }
+    .btn-primary { background: var(--primary); color: white; }
+    .btn-primary:hover { background: var(--primary-dark); }
+    .btn-success { background: var(--success); color: white; }
+    .btn-outline { background: white; border: 1px solid var(--border); color: var(--text); }
+    input[type="text"], select {
+      width: 100%;
+      padding: 9px 10px;
+      border: 1px solid #cbd5e1;
+      border-radius: 8px;
+      font-size: 14px;
+      margin-top: 4px;
+    }
+    .ocr-input {
+      font-family: monospace;
+      font-size: 20px !important;
+      font-weight: 700;
+      letter-spacing: 2px;
+      text-align: center;
+      background: #f0f9ff;
+      border-color: #38bdf8 !important;
+    }
+    .radio-group {
+      display: flex;
+      gap: 6px;
+      margin-top: 6px;
+    }
+    .radio-pill {
+      flex: 1;
+      text-align: center;
+      padding: 8px 6px;
+      border: 1px solid #cbd5e1;
+      border-radius: 8px;
+      font-size: 12px;
+      font-weight: 600;
+      cursor: pointer;
+      background: white;
+    }
+    .radio-pill.selected-ok { background: #dcfce7; border-color: #16a34a; color: #15803d; }
+    .radio-pill.selected-warn { background: #fef3c7; border-color: #d97706; color: #92400e; }
+    .gps-pill {
+      font-size: 11px;
+      color: #0369a1;
+      background: #e0f2fe;
+      padding: 6px 10px;
+      border-radius: 6px;
+      display: flex;
+      justify-content: space-between;
+    }
+    /* State panel */
+    .state-panel {
+      background: var(--surface);
+      border: 1px solid #334155;
+      border-radius: 14px;
+      padding: 18px;
+    }
+    .state-panel h2 {
+      margin: 0 0 6px;
+      font-size: 16px;
+    }
+    .state-panel p {
+      margin: 0 0 12px;
+      color: #94a3b8;
+      font-size: 13px;
+    }
+    pre {
+      background: #020617;
+      color: #38bdf8;
+      padding: 14px;
+      border-radius: 10px;
+      overflow-x: auto;
+      font-size: 12.5px;
+      line-height: 1.5;
+      margin: 0;
+    }
+    .hint {
+      font-size: 11.5px;
+      color: var(--muted);
+      margin-top: 4px;
+    }
+    .warn-text { color: var(--warning); font-weight: 600; }
+  </style>
+</head>
+<body>
+  <div class="banner">
+    <span>PROTOTIPO DESECHABLE — Flujo de Captura OCR y Cierre en Terreno (Android)</span>
+    <span>Valida UX + Payload hacia Backend</span>
+  </div>
+
+  <div class="tabs">
+    <button class="tab-btn active" onclick="loadScenario('corte_ok')">Escenario 1: Corte normal (Medidor coincide)</button>
+    <button class="tab-btn" onclick="loadScenario('corte_discrepancia')">Escenario 2: Discrepancia de Medidor</button>
+    <button class="tab-btn" onclick="loadScenario('repo_sin_medidor')">Escenario 3: Reposición sin Medidor en Excel</button>
+  </div>
+
+  <div class="layout">
+    <!-- Simulador Pantalla Android -->
+    <div class="phone">
+      <div class="phone-header">
+        <div>
+          <div style="font-size:12px; opacity:0.75;" id="ui-aviso">Aviso #409182</div>
+          <div style="font-size:15px; font-weight:700;" id="ui-cuenta">CC: 90045120</div>
+        </div>
+        <span class="badge badge-corte" id="ui-tipo">CORTE</span>
+      </div>
+
+      <div class="phone-body">
+        <div class="info-box">
+          <div class="info-row"><span class="label">Dirección:</span><span class="val" id="ui-dir">Av. Los Carrera 450</span></div>
+          <div class="info-row"><span class="label">Medidor en sistema:</span><span class="val" id="ui-medidor-sys">M-778899</span></div>
+          <div class="info-row"><span class="label">Estado plataforma:</span><span class="val">EN RUTA</span></div>
+        </div>
+
+        <!-- 1. Captura OCR -->
+        <div class="ocr-box">
+          <div class="section-title">1. Captura de Índice de Consumo (OCR)</div>
+          <div id="photo-area" class="photo-preview" style="display:none;">
+            <div style="font-size:11px; color:#94a3b8;">FOTO ADJUNTA (evidencia_409182.jpg)</div>
+            <div class="meter-display">
+              <span class="meter-int" id="photo-int">04521</span>
+              <span class="meter-dec" id="photo-dec">38</span>
+            </div>
+            <div style="font-size:11px; color:#38bdf8;">OCR detectó enteros: <strong id="ocr-raw-label">04521</strong></div>
+          </div>
+
+          <button class="btn btn-primary" onclick="simulateOCR()" id="btn-ocr">📷 Escanear Medidor con OCR</button>
+
+          <div id="ocr-edit-area" style="display:none; margin-top:10px;">
+            <label style="font-size:12px; font-weight:600;">Índice de consumo leído (editable si hay error):</label>
+            <input type="text" class="ocr-input" id="input-indice" oninput="onIndiceEdit()" />
+            <div class="hint" id="ocr-edit-hint">Valor directo del OCR sin modificar.</div>
+          </div>
+        </div>
+
+        <!-- 2. Validación de Catastro (Medidor) -->
+        <div class="ocr-box">
+          <div class="section-title">2. Validación de Medidor (Catastro)</div>
+          <div style="font-size:13px;" id="medidor-question">¿El medidor físico coincide con <strong>M-778899</strong>?</div>
+          <div class="radio-group" id="medidor-radios">
+            <div class="radio-pill" id="rad-si" onclick="setMedidorMatch('COINCIDE')">✓ Sí coincide</div>
+            <div class="radio-pill" id="rad-no" onclick="setMedidorMatch('NO_COINCIDE')">⚠ Es otro / Falta</div>
+          </div>
+          <div id="medidor-real-box" style="display:none; margin-top:8px;">
+            <label style="font-size:12px; font-weight:600;">N° de Medidor real en terreno:</label>
+            <input type="text" id="input-medidor-real" placeholder="Ej: M-991122" oninput="updateState()" />
+            <div class="hint warn-text">Se marcará alerta de discrepancia en web-oficina.</div>
+          </div>
+        </div>
+
+        <!-- 3. Cierre y Sello -->
+        <div class="ocr-box">
+          <div class="section-title">3. Acción y Cierre en Terreno</div>
+          <label style="font-size:12px; font-weight:600;">Acción ejecutada:</label>
+          <select id="select-accion" onchange="updateState()"></select>
+
+          <div id="sello-box" style="margin-top:10px;">
+            <label style="font-size:12px; font-weight:600;">N° de Sello (opcional en Corte):</label>
+            <input type="text" id="input-sello" placeholder="Ej: S-88412" oninput="updateState()" />
+          </div>
+        </div>
+
+        <!-- GPS automático -->
+        <div class="gps-pill">
+          <span>📍 GPS capturado automáticamente</span>
+          <strong id="ui-gps">-36.82699, -73.04977</strong>
+        </div>
+
+        <button class="btn btn-success" onclick="submitClose()">✓ Cerrar Trabajo y Enviar</button>
+      </div>
+    </div>
+
+    <!-- Panel de Estado en Vivo -->
+    <div class="state-panel">
+      <h2>Estado / Payload en vivo hacia el Backend</h2>
+      <p>Cada interacción en la pantalla actualiza la estructura de datos que viajará desde Android al servidor (y quedará protegida frente a reimportaciones de Excel).</p>
+      <pre id="json-output"></pre>
+    </div>
+  </div>
+
+  <script>
+    const SCENARIOS = {
+      corte_ok: {
+        aviso: "409182",
+        cuenta_contrato: "90045120",
+        tipo: "CORTE",
+        direccion: "Av. Los Carrera 450",
+        medidor_sistema: "M-778899",
+        ocr_simulado: "04521",
+        dec_simulado: "38",
+        gps: { lat: -36.82699, lng: -73.04977 },
+        acciones: [
+          { label: "DESCONEXION REALIZADA CON CAJA", resultado: "COMPLETADO" },
+          { label: "DESCONEXION REALIZADA CON SELLO", resultado: "COMPLETADO" },
+          { label: "CASA CERRADA", resultado: "FALLIDO" },
+          { label: "SIN ACCESO", resultado: "FALLIDO" }
+        ]
+      },
+      corte_discrepancia: {
+        aviso: "409500",
+        cuenta_contrato: "90088310",
+        tipo: "CORTE",
+        direccion: "Pasaje El Roble 122",
+        medidor_sistema: "M-110022",
+        ocr_simulado: "12890",
+        dec_simulado: "04",
+        gps: { lat: -36.81420, lng: -73.03110 },
+        acciones: [
+          { label: "DESCONEXION REALIZADA CON CAJA", resultado: "COMPLETADO" },
+          { label: "CASA CERRADA", resultado: "FALLIDO" }
+        ]
+      },
+      repo_sin_medidor: {
+        aviso: "701120",
+        cuenta_contrato: "90099401",
+        tipo: "REPOSICION",
+        direccion: "Los Aromos 88",
+        medidor_sistema: null,
+        ocr_simulado: "00945",
+        dec_simulado: "12",
+        gps: { lat: -36.83105, lng: -73.06200 },
+        acciones: [
+          { label: "CONEXION REALIZADA", resultado: "COMPLETADO" },
+          { label: "CONEXION REALIZADA PAGO EN TERRENO", resultado: "COMPLETADO" },
+          { label: "SIN ACCESO", resultado: "FALLIDO" }
+        ]
+      }
+    };
+
+    let current = null;
+    let state = {};
+
+    function loadScenario(key) {
+      document.querySelectorAll('.tab-btn').forEach((b, i) => {
+        b.classList.toggle('active', Object.keys(SCENARIOS)[i] === key);
+      });
+      current = SCENARIOS[key];
+
+      document.getElementById('ui-aviso').textContent = `Aviso #${current.aviso}`;
+      document.getElementById('ui-cuenta').textContent = `CC: ${current.cuenta_contrato}`;
+      const badge = document.getElementById('ui-tipo');
+      badge.textContent = current.tipo;
+      badge.className = `badge ${current.tipo === 'CORTE' ? 'badge-corte' : 'badge-repo'}`;
+      document.getElementById('ui-dir').textContent = current.direccion;
+      document.getElementById('ui-medidor-sys').textContent = current.medidor_sistema || '(Vacío en Excel)';
+      document.getElementById('ui-gps').textContent = `${current.gps.lat}, ${current.gps.lng}`;
+
+      // Reset OCR UI
+      document.getElementById('photo-area').style.display = 'none';
+      document.getElementById('ocr-edit-area').style.display = 'none';
+      document.getElementById('btn-ocr').textContent = '📷 Escanear Medidor con OCR';
+      document.getElementById('input-sello').value = '';
+      document.getElementById('input-medidor-real').value = '';
+      document.getElementById('sello-box').style.display = current.tipo === 'CORTE' ? 'block' : 'none';
+
+      // Acciones
+      const sel = document.getElementById('select-accion');
+      sel.innerHTML = current.acciones.map((a, idx) => `<option value="${idx}">${a.label} (${a.resultado})</option>`).join('');
+
+      // Medidor question
+      if (!current.medidor_sistema) {
+        document.getElementById('medidor-question').innerHTML = `El Excel no trajo número de medidor. Ingresa el medidor físico para enriquecer el catastro:`;
+        document.getElementById('medidor-radios').style.display = 'none';
+        document.getElementById('medidor-real-box').style.display = 'block';
+      } else {
+        document.getElementById('medidor-question').innerHTML = `¿El medidor físico coincide con <strong>${current.medidor_sistema}</strong>?`;
+        document.getElementById('medidor-radios').style.display = 'flex';
+        document.getElementById('medidor-real-box').style.display = 'none';
+      }
+
+      state = {
+        trabajo_clave: { tipo: current.tipo, aviso: current.aviso },
+        origen_cierre: "ANDROID",
+        estado_envio: "BORRADOR_EN_PANTALLA",
+        lectura_ocr: {
+          foto_adjunta: false,
+          ocr_valor_bruto: null,
+          indice_confirmado: null,
+          corregido_por_trabajador: false
+        },
+        catastro: {
+          medidor_esperado: current.medidor_sistema,
+          medidor_validacion: current.medidor_sistema ? "PENDIENTE" : "SIN_DATO_EN_EXCEL",
+          medidor_real_terreno: null,
+          discrepancia_catastro: !current.medidor_sistema,
+          gps_terreno: current.gps
+        },
+        cierre: {
+          accion: current.acciones[0].label,
+          resultado: current.acciones[0].resultado,
+          numero_sello: null
+        }
+      };
+
+      if (key === 'corte_discrepancia') {
+        setMedidorMatch('NO_COINCIDE');
+      } else if (current.medidor_sistema) {
+        setMedidorMatch('COINCIDE');
+      }
+      updateState();
+    }
+
+    function simulateOCR() {
+      document.getElementById('photo-int').textContent = current.ocr_simulado;
+      document.getElementById('photo-dec').textContent = current.dec_simulado;
+      document.getElementById('ocr-raw-label').textContent = current.ocr_simulado;
+      document.getElementById('photo-area').style.display = 'block';
+      document.getElementById('ocr-edit-area').style.display = 'block';
+      document.getElementById('btn-ocr').textContent = '🔄 Volver a escanear';
+
+      document.getElementById('input-indice').value = current.ocr_simulado;
+      state.lectura_ocr.foto_adjunta = true;
+      state.lectura_ocr.ocr_valor_bruto = current.ocr_simulado;
+      state.lectura_ocr.indice_confirmado = current.ocr_simulado;
+      state.lectura_ocr.corregido_por_trabajador = false;
+      document.getElementById('ocr-edit-hint').textContent = 'Valor directo del OCR sin modificar.';
+      updateState();
+    }
+
+    function onIndiceEdit() {
+      const val = document.getElementById('input-indice').value.trim();
+      state.lectura_ocr.indice_confirmado = val || null;
+      state.lectura_ocr.corregido_por_trabajador = val !== state.lectura_ocr.ocr_valor_bruto;
+      document.getElementById('ocr-edit-hint').textContent = state.lectura_ocr.corregido_por_trabajador
+        ? '⚠ Modificado manualmente respecto al OCR bruto.'
+        : 'Valor directo del OCR sin modificar.';
+      updateState();
+    }
+
+    function setMedidorMatch(mode) {
+      document.getElementById('rad-si').className = 'radio-pill' + (mode === 'COINCIDE' ? ' selected-ok' : '');
+      document.getElementById('rad-no').className = 'radio-pill' + (mode === 'NO_COINCIDE' ? ' selected-warn' : '');
+      document.getElementById('medidor-real-box').style.display = mode === 'NO_COINCIDE' ? 'block' : 'none';
+      state.catastro.medidor_validacion = mode;
+      state.catastro.discrepancia_catastro = (mode === 'NO_COINCIDE');
+      if (mode === 'COINCIDE') {
+        document.getElementById('input-medidor-real').value = '';
+        state.catastro.medidor_real_terreno = current.medidor_sistema;
+      }
+      updateState();
+    }
+
+    function updateState() {
+      if (state.catastro.medidor_validacion !== 'COINCIDE') {
+        const real = document.getElementById('input-medidor-real').value.trim();
+        state.catastro.medidor_real_terreno = real || null;
+      }
+      const selIdx = document.getElementById('select-accion').value;
+      const acc = current.acciones[selIdx];
+      state.cierre.accion = acc.label;
+      state.cierre.resultado = acc.resultado;
+      const sello = document.getElementById('input-sello').value.trim();
+      state.cierre.numero_sello = (current.tipo === 'CORTE' && sello) ? sello : null;
+
+      document.getElementById('json-output').textContent = JSON.stringify(state, null, 2);
+    }
+
+    function submitClose() {
+      if (!state.lectura_ocr.foto_adjunta) {
+        alert('Primero presiona "Escanear Medidor con OCR" para capturar foto y lectura.');
+        return;
+      }
+      state.estado_envio = "LISTO_PARA_SINCRONIZAR";
+      state.cerrado_en = new Date().toISOString();
+      updateState();
+    }
+
+    loadScenario('corte_ok');
+  </script>
+</body>
+</html>
