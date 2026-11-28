@@ -163,4 +163,25 @@ describe('TrabajosComponent', () => {
       tipo: 'CORTE'
     });
   });
+
+  it('pasa el filtro tipo a obtenerTrabajos al filtrar el listado', () => {
+    trabajoServiceMock.obtenerTrabajos.mockClear();
+
+    component.filtros.fecha_desde = '2026-11-01';
+    component.filtros.fecha_hasta = '2026-11-30';
+    component.filtros.cuadrilla_id = '3';
+    component.filtros.tipo = 'LECTURA';
+
+    component.cambiarFiltros();
+
+    expect(trabajoServiceMock.obtenerTrabajos).toHaveBeenCalledWith({
+      vista: 'PENDIENTES',
+      fecha_desde: '2026-11-01',
+      fecha_hasta: '2026-11-30',
+      cuadrilla_id: '3',
+      tipo: 'LECTURA',
+      limit: 250,
+      offset: 0
+    });
+  });
 });

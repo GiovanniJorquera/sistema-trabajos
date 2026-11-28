@@ -4,10 +4,49 @@ const { registrarAuditoria } = require("../utils/auditoria");
 
 const TIPOS_TRABAJO_VALIDOS = new Set(["CORTE", "REPOSICION", "LECTURA"]);
 
+/**
+ * Construye el fragmento SQL y parámetros de visibilidad por rol para consultas de trabajos.
+ */
+function construirFiltroVisibilidadTrabajos(usuario, { cuadrilla } = {}) {
+  const { rol, trabajador_id, cuadrilla_id } = usuario;
+
+  if (rol === "TRABAJADOR") {
+    if (!trabajador_id) {
+      return { error: { status: 403, message: "La cuenta no tiene un trabajador asociado" } };
+    }
+    if (cuadrilla_id) {
+      return {
+        sql: " AND (t.trabajador_id = ? OR t.cuadrilla_id = ?)",
+        params: [trabajador_id, cuadrilla_id]
+      };
+    }
+    return {
+      sql: " AND t.trabajador_id = ?",
+      params: [trabajador_id]
+    };
+  }
+
+  if (rol === "OFICINA") {
+    return { error: { status: 403, message: "Permisos de oficina aún no configurados" } };
+  }
+
+  if (rol === "ADMIN") {
+    if (cuadrilla) {
+      return {
+        sql: " AND (tr.nombre LIKE ? OR c.id = ? OR c.codigo = ?)",
+        params: [`%${cuadrilla}%`, cuadrilla, cuadrilla]
+      };
+    }
+    return { sql: "", params: [] };
+  }
+
+  return { error: { status: 403, message: "Rol sin permisos de consulta" } };
+}
+
 const obtenerTrabajos = async (req, res) => {
   try {
     const { rol, trabajador_id, cuadrilla_id } = req.usuario;
-    const { vista, fecha_desde, fecha_hasta, cuadrilla } = req.query;
+    const { vista, fecha_desde, fecha_hasta, cuadrilla, tipo } = req.query;
     const limit = req.query.limit === undefined ? 250 : Number(req.query.limit);
     const offset = req.query.offset === undefined ? 0 : Number(req.query.offset);
 
@@ -79,36 +118,26 @@ const obtenerTrabajos = async (req, res) => {
     `;
     const params = [];
 
-    if (rol === "TRABAJADOR") {
-      if (!trabajador_id) {
-        return res.status(403).json({
+    const visibilidad = construirFiltroVisibilidadTrabajos(req.usuario, { cuadrilla });
+    if (visibilidad.error) {
+      return res.status(visibilidad.error.status).json({
+        success: false,
+        message: visibilidad.error.message
+      });
+    }
+    sql += visibilidad.sql;
+    params.push(...visibilidad.params);
+
+    if (tipo) {
+      const tipoNorm = String(tipo).trim().toUpperCase();
+      if (!TIPOS_TRABAJO_VALIDOS.has(tipoNorm)) {
+        return res.status(400).json({
           success: false,
-          message: "La cuenta no tiene un trabajador asociado"
+          message: "Tipo de trabajo no válido"
         });
       }
-
-      if (cuadrilla_id) {
-        sql += " AND (t.trabajador_id = ? OR t.cuadrilla_id = ?)";
-        params.push(trabajador_id, cuadrilla_id);
-      } else {
-        sql += " AND t.trabajador_id = ?";
-        params.push(trabajador_id);
-      }
-    } else if (rol === "OFICINA") {
-      return res.status(403).json({
-        success: false,
-        message: "Permisos de oficina aún no configurados"
-      });
-    } else if (rol === "ADMIN") {
-      if (cuadrilla) {
-        sql += " AND (tr.nombre LIKE ? OR c.id = ? OR c.codigo = ?)";
-        params.push(`%${cuadrilla}%`, cuadrilla, cuadrilla);
-      }
-    } else {
-      return res.status(403).json({
-        success: false,
-        message: "Rol sin permisos de consulta"
-      });
+      sql += " AND t.tipo = ?";
+      params.push(tipoNorm);
     }
 
     if (fecha_desde) {
@@ -210,7 +239,6 @@ const obtenerTrabajos = async (req, res) => {
 
 const obtenerTrabajadoresTrabajos = async (req, res) => {
   try {
-    const { rol, trabajador_id } = req.usuario;
     const { tipo, resultado, fecha_desde, fecha_hasta } = req.query;
 
     let sql = `
@@ -235,32 +263,15 @@ const obtenerTrabajadoresTrabajos = async (req, res) => {
     `;
     const params = [];
 
-    if (rol === "TRABAJADOR") {
-      if (!trabajador_id) {
-        return res.status(403).json({
-          success: false,
-          message: "La cuenta no tiene un trabajador asociado"
-        });
-      }
-
-      if (cuadrilla_id) {
-        sql += " AND (t.trabajador_id = ? OR t.cuadrilla_id = ?)";
-        params.push(trabajador_id, cuadrilla_id);
-      } else {
-        sql += " AND t.trabajador_id = ?";
-        params.push(trabajador_id);
-      }
-    } else if (rol === "OFICINA") {
-      return res.status(403).json({
+    const visibilidad = construirFiltroVisibilidadTrabajos(req.usuario);
+    if (visibilidad.error) {
+      return res.status(visibilidad.error.status).json({
         success: false,
-        message: "Permisos de oficina aún no configurados"
-      });
-    } else if (rol !== "ADMIN") {
-      return res.status(403).json({
-        success: false,
-        message: "Rol sin permisos de consulta"
+        message: visibilidad.error.message
       });
     }
+    sql += visibilidad.sql;
+    params.push(...visibilidad.params);
 
     if (tipo) {
       sql += " AND t.tipo = ?";

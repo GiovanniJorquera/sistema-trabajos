@@ -8,6 +8,7 @@ export interface FiltrosTrabajos {
   fecha_desde?: string;
   fecha_hasta?: string;
   cuadrilla_id?: string;
+  tipo?: string;
   limit?: number;
   offset?: number;
 }
@@ -42,6 +43,7 @@ export class TrabajoService {
     if (filtros.fecha_desde) params = params.set('fecha_desde', filtros.fecha_desde);
     if (filtros.fecha_hasta) params = params.set('fecha_hasta', filtros.fecha_hasta);
     if (filtros.cuadrilla_id) params = params.set('cuadrilla', filtros.cuadrilla_id);
+    if (filtros.tipo) params = params.set('tipo', filtros.tipo);
     if (filtros.limit !== undefined) params = params.set('limit', filtros.limit);
     if (filtros.offset !== undefined) params = params.set('offset', filtros.offset);
 

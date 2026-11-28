@@ -217,4 +217,44 @@ describe("POST /api/importaciones/preview - derivaciÃ³n de cuadrilla y protecciÃ
         assert.ok(tiposAlerta.includes("CONFLICTO_RESULTADO"));
         assert.ok(tiposAlerta.includes("CONFLICTO_CUADRILLA"));
     });
+
+    it("protege medidor en ON DUPLICATE KEY UPDATE cuando origen_cierre = 'ANDROID'", async () => {
+        instalarFakePool({
+            cuadrillaRow: { id: 3 },
+            trabajoExistente: {
+                id: 103,
+                cuenta_contrato: "100200",
+                cuadrilla_id: 3,
+                trabajador_id: 7,
+                resultado: "COMPLETADO",
+                origen_cierre: "ANDROID",
+                medidor: "MED-APROBADO"
+            }
+        });
+
+        const buffer = crearExcelBuffer([
+            {
+                "Aviso": "AV-103",
+                "Cuenta Contrato": "100200",
+                "Accion": "",
+                "Cuadrilla": "3",
+                "Medidor": "MED-EXCEL-ANTIGUO",
+                "Estado Plataforma": "EN RUTA"
+            }
+        ]);
+
+        const { status, body } = await enviarImportacion({
+            baseUrl,
+            token: crearTokenAdmin(),
+            buffer,
+            tipo: "CORTE"
+        });
+
+        assert.equal(status, 200);
+        assert.equal(body.success, true);
+
+        const insertTrabajo = queries.find(q => q.sql.includes("INSERT INTO trabajos"));
+        assert.ok(insertTrabajo, "Debe ejecutar INSERT INTO trabajos");
+        assert.match(insertTrabajo.sql, /IF\(origen_cierre = 'ANDROID',\s*medidor,\s*VALUES\(medidor\)\)/);
+    });
 });

@@ -384,4 +384,41 @@ describe("POST /api/trabajos/:id/cierre y GET /api/evidencias", () => {
         assert.equal(body.data[1].es_mi_ruta, true);
         assert.equal(body.data[2].es_mi_ruta, false);
     });
+
+    it("GET /api/trabajos filtra por tipo cuando se envía el parámetro tipo y rechaza tipos inválidos", async () => {
+        const sqlCapturadas = [];
+        pool.query = async (sql, params = []) => {
+            sqlCapturadas.push({ sql, params });
+            if (sql.includes("SUM(CASE WHEN")) {
+                return [[{ pendientes: 1, corte: 0, reposicion: 0, fallidas: 0 }]];
+            }
+            if (sql.includes("COUNT(*) AS total")) {
+                return [[{ total: 1 }]];
+            }
+            return [[{ id: 10, tipo: "CORTE", resultado: "PENDIENTE" }]];
+        };
+
+        const adminToken = jwt.sign(
+            { id: 1, rol: "ADMIN", trabajador_id: null, cuadrilla_id: null },
+            process.env.JWT_SECRET
+        );
+
+        const resOk = await fetch(`${baseUrl}/api/trabajos?tipo=corte`, {
+            headers: { Authorization: `Bearer ${adminToken}` }
+        });
+        const bodyOk = await resOk.json();
+
+        assert.equal(resOk.status, 200);
+        assert.equal(bodyOk.success, true);
+
+        const consultaPrincipal = sqlCapturadas.find((q) => q.sql.includes("ORDER BY t.fecha DESC"));
+        assert.ok(consultaPrincipal);
+        assert.match(consultaPrincipal.sql, /AND t\.tipo = \?/);
+        assert.ok(consultaPrincipal.params.includes("CORTE"));
+
+        const resInvalido = await fetch(`${baseUrl}/api/trabajos?tipo=INVALIDO`, {
+            headers: { Authorization: `Bearer ${adminToken}` }
+        });
+        assert.equal(resInvalido.status, 400);
+    });
 });

@@ -87,6 +87,7 @@ export class TrabajosComponent implements OnInit, OnDestroy {
       fecha_desde: this.filtros.fecha_desde || undefined,
       fecha_hasta: this.filtros.fecha_hasta || undefined,
       cuadrilla_id: this.filtros.cuadrilla_id || undefined,
+      tipo: this.filtros.tipo || undefined,
       limit: this.limite,
       offset: this.offset
     }).subscribe({
