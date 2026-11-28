@@ -60,8 +60,22 @@ dependencies {
     // Persistencia de Token JWT (DataStore Preferences)
     implementation("androidx.datastore:datastore-preferences:1.0.0")
 
+    // CameraX (captura fotográfica)
+    val cameraxVersion = "1.4.1"
+    implementation("androidx.camera:camera-core:$cameraxVersion")
+    implementation("androidx.camera:camera-camera2:$cameraxVersion")
+    implementation("androidx.camera:camera-lifecycle:$cameraxVersion")
+    implementation("androidx.camera:camera-view:$cameraxVersion")
+
+    // Google ML Kit Text Recognition v2 (bundled, 100% offline)
+    implementation("com.google.mlkit:text-recognition:16.0.1")
+
+    // Ubicación GPS (Play Services Location)
+    implementation("com.google.android.gms:play-services-location:21.3.0")
+
     // Tests
     testImplementation(libs.junit)
+    testImplementation("org.jetbrains.kotlinx:kotlinx-coroutines-test:1.8.1")
     androidTestImplementation(libs.androidx.junit)
     androidTestImplementation(libs.androidx.espresso.core)
     androidTestImplementation(platform(libs.androidx.compose.bom))

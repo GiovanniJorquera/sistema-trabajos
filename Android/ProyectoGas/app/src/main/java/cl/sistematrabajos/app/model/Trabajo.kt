@@ -8,13 +8,19 @@ data class Trabajo(
     @SerializedName("aviso") val aviso: String,
     @SerializedName("fecha") val fecha: String,
     @SerializedName("hora") val hora: String?,
-    @SerializedName("tipo") val tipo: String, // CORTE o REPOSICION
+    @SerializedName("tipo") val tipo: String, // CORTE, REPOSICION o LECTURA
     @SerializedName("accion") val accion: String?,
-    @SerializedName("cuadrilla_id") val cuadrillaId: Int,
-    @SerializedName("nombre_cuadrilla") val nombreCuadrilla: String?,
+    @SerializedName("cuadrilla_id") val cuadrillaId: Int?,
+    @SerializedName(value = "cuadrilla_nombre", alternate = ["nombre_cuadrilla"]) val nombreCuadrilla: String?,
     @SerializedName("estado_plataforma") val estadoPlataforma: String?,
     @SerializedName("estado_respuesta") val estadoRespuesta: String?,
-    @SerializedName("resultado") val resultado: String?
+    @SerializedName("resultado") val resultado: String?,
+    @SerializedName("direccion") val direccion: String? = null,
+    @SerializedName("localidad") val localidad: String? = null,
+    @SerializedName("medidor") val medidor: String? = null,
+    @SerializedName("trabajador_id") val trabajadorId: Int? = null,
+    @SerializedName("trabajador_nombre") val trabajadorNombre: String? = null,
+    @SerializedName("es_mi_ruta") val esMiRuta: Boolean? = null
 )
 
 data class TrabajosResponse(

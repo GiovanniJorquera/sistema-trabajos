@@ -18,6 +18,7 @@ data class UsuarioResponse(
     @SerializedName("id") val id: Int,
     @SerializedName("nombre") val nombre: String,
     @SerializedName("rol") val rol: String,
-    @SerializedName("cuadrilla_id") val cuadrillaId: Int?,
-    @SerializedName("nombre_cuadrilla") val nombreCuadrilla: String?
+    @SerializedName("trabajador_id") val trabajadorId: Int? = null,
+    @SerializedName("cuadrilla_id") val cuadrillaId: Int? = null,
+    @SerializedName(value = "nombre_cuadrilla", alternate = ["cuadrilla_nombre"]) val nombreCuadrilla: String? = null
 )
