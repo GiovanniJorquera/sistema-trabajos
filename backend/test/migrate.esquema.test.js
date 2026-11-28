@@ -30,6 +30,14 @@ describe("migrate-ocr-esquema", () => {
 
         assert.match(SQL_HISTORIAL_CAMBIOS, /CREATE TABLE IF NOT EXISTS historial_cambios/);
         assert.match(SQL_HISTORIAL_CAMBIOS, /trabajo_id INT NOT NULL/);
+        assert.match(SQL_HISTORIAL_CAMBIOS, /importacion_id INT NULL/);
+        assert.match(SQL_HISTORIAL_CAMBIOS, /alerta_id INT NULL/);
+        assert.match(SQL_HISTORIAL_CAMBIOS, /usuario_id INT NULL/);
+        assert.match(SQL_HISTORIAL_CAMBIOS, /campo VARCHAR\(100\) NULL/);
+        assert.match(SQL_HISTORIAL_CAMBIOS, /valor_anterior VARCHAR\(255\) NULL/);
+        assert.match(SQL_HISTORIAL_CAMBIOS, /valor_nuevo VARCHAR\(255\) NULL/);
+        assert.match(SQL_HISTORIAL_CAMBIOS, /observacion TEXT NULL/);
+        assert.match(SQL_HISTORIAL_CAMBIOS, /FOREIGN KEY \(importacion_id\) REFERENCES importaciones\(id\)/);
     });
 
     it("agrega solo las columnas faltantes de forma idempotente", async () => {

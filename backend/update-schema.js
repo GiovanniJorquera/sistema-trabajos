@@ -1,6 +1,11 @@
 const mysql = require("mysql2/promise");
 const bcrypt = require("bcryptjs");
 require("dotenv").config();
+const {
+    SQL_LECTURAS_OCR,
+    SQL_ALERTAS_DISCREPANCIA,
+    SQL_HISTORIAL_CAMBIOS
+} = require("./migrate-ocr-esquema");
 
 async function updateDB() {
     try {
@@ -94,45 +99,10 @@ async function updateDB() {
             FOREIGN KEY (cuadrilla_id) REFERENCES cuadrillas(id) ON DELETE SET NULL
         );
 
-        -- 6. Tabla lecturas_ocr
-        CREATE TABLE IF NOT EXISTS lecturas_ocr (
-            id INT AUTO_INCREMENT PRIMARY KEY,
-            trabajo_id INT NOT NULL,
-            client_event_id VARCHAR(64) NOT NULL UNIQUE,
-            indice_consumo VARCHAR(50) NULL,
-            indice_ocr_sugerido VARCHAR(50) NULL,
-            medidor_detectado VARCHAR(100) NULL,
-            foto_url VARCHAR(255) NULL,
-            gps_lat DECIMAL(10, 7) NULL,
-            gps_lng DECIMAL(10, 7) NULL,
-            trabajador_id INT NULL,
-            capturado_en DATETIME NULL,
-            observacion TEXT NULL,
-            created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
-            FOREIGN KEY (trabajo_id) REFERENCES trabajos(id) ON DELETE CASCADE,
-            FOREIGN KEY (trabajador_id) REFERENCES trabajadores(id) ON DELETE SET NULL
-        );
-
-        -- 7. Tabla alertas_discrepancia
-        CREATE TABLE IF NOT EXISTS alertas_discrepancia (
-            id INT AUTO_INCREMENT PRIMARY KEY,
-            trabajo_id INT NOT NULL,
-            importacion_id INT NULL,
-            lectura_ocr_id INT NULL,
-            tipo_alerta ENUM('MEDIDOR_DISCREPANTE', 'MEDIDOR_NUEVO', 'CONFLICTO_RESULTADO', 'CONFLICTO_CUADRILLA') NOT NULL,
-            estado ENUM('PENDIENTE', 'RESUELTA', 'DESCARTADA') NOT NULL DEFAULT 'PENDIENTE',
-            valor_excel VARCHAR(255) NULL,
-            valor_terreno VARCHAR(255) NULL,
-            resolucion VARCHAR(100) NULL,
-            observacion_supervisor TEXT NULL,
-            resuelto_por_usuario_id INT NULL,
-            resuelto_en DATETIME NULL,
-            created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
-            FOREIGN KEY (trabajo_id) REFERENCES trabajos(id) ON DELETE CASCADE,
-            FOREIGN KEY (importacion_id) REFERENCES importaciones(id) ON DELETE SET NULL,
-            FOREIGN KEY (lectura_ocr_id) REFERENCES lecturas_ocr(id) ON DELETE SET NULL,
-            FOREIGN KEY (resuelto_por_usuario_id) REFERENCES usuarios(id) ON DELETE SET NULL
-        );
+        -- 6. Tabla lecturas_ocr, 7. alertas_discrepancia, 8. historial_cambios
+        ${SQL_LECTURAS_OCR}
+        ${SQL_ALERTAS_DISCREPANCIA}
+        ${SQL_HISTORIAL_CAMBIOS}
         `;
 
         await connection.query(sql);

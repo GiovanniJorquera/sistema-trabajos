@@ -34,17 +34,8 @@ fun TrabajosListScreen(
         viewModel.cargarTrabajos(tipoFiltro = selectedFilter)
     }
 
-    val miRutaFiltrados = miRutaTrabajos.filter { trabajo ->
-        searchQuery.isBlank() ||
-            trabajo.aviso.contains(searchQuery, ignoreCase = true) ||
-            trabajo.cuentaContrato.contains(searchQuery, ignoreCase = true)
-    }
-
-    val apoyoFiltrados = apoyoCuadrillaTrabajos.filter { trabajo ->
-        searchQuery.isBlank() ||
-            trabajo.aviso.contains(searchQuery, ignoreCase = true) ||
-            trabajo.cuentaContrato.contains(searchQuery, ignoreCase = true)
-    }
+    val miRutaFiltrados = filtrarTrabajos(miRutaTrabajos, searchQuery)
+    val apoyoFiltrados = filtrarTrabajos(apoyoCuadrillaTrabajos, searchQuery)
 
     Scaffold(
         topBar = {
@@ -230,5 +221,13 @@ fun TrabajoItemCard(trabajo: Trabajo, esApoyo: Boolean = false, onClick: () -> U
                 style = MaterialTheme.typography.bodySmall
             )
         }
+    }
+}
+
+private fun filtrarTrabajos(lista: List<Trabajo>, searchQuery: String): List<Trabajo> {
+    if (searchQuery.isBlank()) return lista
+    return lista.filter { trabajo ->
+        trabajo.aviso.contains(searchQuery, ignoreCase = true) ||
+            trabajo.cuentaContrato.contains(searchQuery, ignoreCase = true)
     }
 }

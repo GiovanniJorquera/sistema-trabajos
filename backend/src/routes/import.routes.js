@@ -261,7 +261,7 @@ router.post(
                         estado_respuesta = IF(origen_cierre = 'ANDROID', estado_respuesta, VALUES(estado_respuesta)),
                         direccion = VALUES(direccion),
                         localidad = VALUES(localidad),
-                        medidor = VALUES(medidor),
+                        medidor = IF(origen_cierre = 'ANDROID', medidor, VALUES(medidor)),
                         coordenada_x = VALUES(coordenada_x),
                         coordenada_y = VALUES(coordenada_y),
                         resultado = IF(origen_cierre = 'ANDROID', resultado, VALUES(resultado)),
