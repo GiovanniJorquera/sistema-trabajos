@@ -6,7 +6,61 @@ const path = require("path");
 const crypto = require("crypto");
 const fs = require("fs/promises");
 const pool = require("../config/database");
-const { procesarExcel } = require("../services/excel.service");
+const { procesarExcel, normalizarTexto } = require("../services/excel.service");
+
+const ESTADOS_PLATAFORMA_INTERMEDIOS = new Set([
+    "EN RUTA",
+    "ASIGNADO",
+    "EN PLANIFICACION"
+]);
+
+async function registrarAlertasSiConflictoAndroid(
+    connection,
+    { existente, registro, cuadrillaId, importacionId }
+) {
+    if (!existente || existente.origen_cierre !== "ANDROID") {
+        return;
+    }
+
+    const estadoPlataformaNorm = normalizarTexto(registro.estado_plataforma);
+    const esEstadoIntermedio =
+        registro.resultado === "PENDIENTE" ||
+        ESTADOS_PLATAFORMA_INTERMEDIOS.has(estadoPlataformaNorm);
+
+    if (!esEstadoIntermedio && registro.resultado !== existente.resultado) {
+        await connection.execute(
+            `INSERT INTO alertas_discrepancia
+                (trabajo_id, importacion_id, tipo_alerta, estado, valor_excel, valor_terreno)
+             VALUES (?, ?, ?, 'PENDIENTE', ?, ?)`,
+            [
+                existente.id,
+                importacionId,
+                "CONFLICTO_RESULTADO",
+                registro.resultado,
+                existente.resultado
+            ]
+        );
+    }
+
+    if (
+        cuadrillaId !== null &&
+        existente.cuadrilla_id !== null &&
+        Number(cuadrillaId) !== Number(existente.cuadrilla_id)
+    ) {
+        await connection.execute(
+            `INSERT INTO alertas_discrepancia
+                (trabajo_id, importacion_id, tipo_alerta, estado, valor_excel, valor_terreno)
+             VALUES (?, ?, ?, 'PENDIENTE', ?, ?)`,
+            [
+                existente.id,
+                importacionId,
+                "CONFLICTO_CUADRILLA",
+                String(cuadrillaId),
+                String(existente.cuadrilla_id)
+            ]
+        );
+    }
+}
 const {
     verificarToken,
     permitirRoles
@@ -119,22 +173,24 @@ router.post(
                 let trabajadorId = null;
 
                 if (tipo === "LECTURA") {
-                    if (registro.nombre_lector) {
+                    if (registro.nombre_lector || registro.cod_lector) {
                         const codigoLector = registro.cod_lector || registro.nombre_lector;
+                        const nombreLector = registro.nombre_lector || registro.cod_lector;
                         const [trabajadores] = await connection.execute(
-                            `SELECT id FROM trabajadores
+                            `SELECT id, cuadrilla_id FROM trabajadores
                              WHERE rut = ? OR nombre = ?
                              LIMIT 1`,
-                            [codigoLector, registro.nombre_lector]
+                            [codigoLector, nombreLector]
                         );
 
                         if (trabajadores.length > 0) {
                             trabajadorId = trabajadores[0].id;
+                            cuadrillaId = trabajadores[0].cuadrilla_id ?? null;
                         } else {
                             const [nuevoTrabajador] = await connection.execute(
                                 `INSERT INTO trabajadores (rut, nombre)
                                  VALUES (?, ?)`,
-                                [registro.cod_lector || null, registro.nombre_lector]
+                                [registro.cod_lector || null, nombreLector]
                             );
                             trabajadorId = nuevoTrabajador.insertId;
                         }
@@ -168,36 +224,50 @@ router.post(
 
                 const [existentes] = await connection.execute(
                     `SELECT id, cuenta_contrato, fecha, hora, accion,
-                            cuadrilla_id, estado_plataforma, estado_respuesta, resultado
+                            cuadrilla_id, trabajador_id, estado_plataforma, estado_respuesta,
+                            resultado, origen_cierre
                      FROM trabajos
                      WHERE tipo = ? AND aviso = ?
                      LIMIT 1`,
                     [registro.tipo, registro.aviso]
                 );
 
+                const existente = existentes[0] || null;
+
+                await registrarAlertasSiConflictoAndroid(connection, {
+                    existente,
+                    registro,
+                    cuadrillaId,
+                    importacionId: importacion.insertId
+                });
+
                 await connection.execute(
                     `INSERT INTO trabajos
                         (cuenta_contrato, aviso, fecha, hora, tipo, accion,
                          cuadrilla_id, trabajador_id, estado_plataforma, estado_respuesta,
                          direccion, localidad, medidor, coordenada_x, coordenada_y,
-                         resultado, importacion_id)
-                     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                         resultado, observacion, origen_cierre, cerrado_en, importacion_id)
+                     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'EXCEL', NULL, ?)
                      ON DUPLICATE KEY UPDATE
                         cuenta_contrato = VALUES(cuenta_contrato),
                         fecha = VALUES(fecha),
                         hora = VALUES(hora),
-                        accion = VALUES(accion),
+                        accion = IF(origen_cierre = 'ANDROID', accion, VALUES(accion)),
+                        cuadrilla_id = IF(origen_cierre = 'ANDROID', cuadrilla_id, VALUES(cuadrilla_id)),
                         ${tipo === "LECTURA"
-                            ? "trabajador_id = VALUES(trabajador_id),"
-                            : "cuadrilla_id = VALUES(cuadrilla_id),"}
-                        estado_plataforma = VALUES(estado_plataforma),
-                        estado_respuesta = VALUES(estado_respuesta),
+                            ? "trabajador_id = IF(origen_cierre = 'ANDROID', trabajador_id, VALUES(trabajador_id)),"
+                            : ""}
+                        estado_plataforma = IF(origen_cierre = 'ANDROID', estado_plataforma, VALUES(estado_plataforma)),
+                        estado_respuesta = IF(origen_cierre = 'ANDROID', estado_respuesta, VALUES(estado_respuesta)),
                         direccion = VALUES(direccion),
                         localidad = VALUES(localidad),
                         medidor = VALUES(medidor),
                         coordenada_x = VALUES(coordenada_x),
                         coordenada_y = VALUES(coordenada_y),
-                        resultado = VALUES(resultado),
+                        resultado = IF(origen_cierre = 'ANDROID', resultado, VALUES(resultado)),
+                        observacion = IF(origen_cierre = 'ANDROID', observacion, VALUES(observacion)),
+                        origen_cierre = IF(origen_cierre = 'ANDROID', origen_cierre, VALUES(origen_cierre)),
+                        cerrado_en = IF(origen_cierre = 'ANDROID', cerrado_en, VALUES(cerrado_en)),
                         importacion_id = VALUES(importacion_id)`,
                     [
                         registro.cuenta_contrato,
@@ -216,11 +286,12 @@ router.post(
                         registro.coordenada_x || null,
                         registro.coordenada_y || null,
                         registro.resultado,
+                        registro.observacion || null,
                         importacion.insertId
                     ]
                 );
 
-                if (existentes.length > 0) {
+                if (existente) {
                     actualizados += 1;
                 }
                 registrosValidos += 1;

@@ -6,7 +6,9 @@
   "scripts": {
     "start": "node src/server.js",
     "dev": "nodemon src/server.js",
-    "migrate:trabajos-ubicacion": "node migrate-trabajos-ubicacion.js"
+    "test": "node --test",
+    "migrate:trabajos-ubicacion": "node migrate-trabajos-ubicacion.js",
+    "migrate:ocr-esquema": "node migrate-ocr-esquema.js"
   },
   "keywords": [],
   "author": "",

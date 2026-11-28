@@ -80,6 +80,18 @@ const REGLAS = {
             "SIN ACCESO",
             "SIN MEDIDOR"
         ]
+    },
+    LECTURA: {
+        COMPLETADO: [
+            "LECTURA EFECTIVA"
+        ],
+        FALLIDO: [
+            "CASA CERRADA",
+            "SIN ACCESO",
+            "MEDIDOR ILEGIBLE",
+            "SIN MEDIDOR",
+            "OBSTACULO / PELIGRO"
+        ]
     }
 };
 
@@ -182,6 +194,16 @@ function convertirHora(valor) {
     ].join(":");
 }
 
+function obtenerPeriodoYYYYMM(fechaNormalizada) {
+    if (fechaNormalizada && /^\d{4}-\d{2}-\d{2}$/.test(fechaNormalizada)) {
+        return `${fechaNormalizada.slice(0, 4)}${fechaNormalizada.slice(5, 7)}`;
+    }
+    const ahora = new Date();
+    const anio = String(ahora.getFullYear());
+    const mes = String(ahora.getMonth() + 1).padStart(2, "0");
+    return `${anio}${mes}`;
+}
+
 function procesarExcelLecturas(origen, tipo) {
     const libro = leerLibro(origen);
     const nombreHoja = libro.SheetNames[0];
@@ -204,6 +226,7 @@ function procesarExcelLecturas(origen, tipo) {
         encabezado => normalizarTexto(encabezado) === "DIRECCION"
     );
     const columnas = {
+        aviso: buscarColumna(encabezados, ["Aviso", "Numero Aviso", "N° Aviso", "Folio"]),
         codLector: buscarColumna(encabezados, ["Cod Lector"]),
         nombreLector: buscarColumna(encabezados, ["Nombre Lector"]),
         servicio: buscarColumna(encabezados, ["Id Servicio", "Cuenta Contrato"]),
@@ -224,7 +247,8 @@ function procesarExcelLecturas(origen, tipo) {
         fecha: buscarColumna(encabezados, ["Fecha Lectura"]),
         hora: buscarColumna(encabezados, ["Hora Lectura"]),
         claveLectura: buscarColumna(encabezados, ["Clave Lect."]),
-        claveObs: buscarColumna(encabezados, ["Clave Obs."])
+        claveObs: buscarColumna(encabezados, ["Clave Obs."]),
+        plataforma: buscarColumna(encabezados, ["ESTADO_PLATAFORMA", "ESTADO PLATAFORMA", "ESTADO"])
     };
 
     if (!columnas.servicio) {
@@ -240,7 +264,11 @@ function procesarExcelLecturas(origen, tipo) {
     const resumen = {
         total_filas: filas.length,
         procesados: 0,
-        errores: 0
+        errores: 0,
+        completados: 0,
+        fallidos: 0,
+        pendientes: 0,
+        por_revisar: 0
     };
 
     const registros = filas.map((fila, indice) => {
@@ -255,13 +283,31 @@ function procesarExcelLecturas(origen, tipo) {
         }
 
         const claveLectura = obtener(fila, "claveLectura");
+        const plataforma = obtener(fila, "plataforma");
+        const fechaBruta = obtener(fila, "fecha");
+        const fechaNormalizada = fechaBruta ? convertirFecha(fechaBruta) : null;
+        const horaBruta = obtener(fila, "hora");
+        const horaNormalizada = horaBruta ? convertirHora(horaBruta) : null;
+
+        const folio = obtener(fila, "aviso");
+        const periodo = obtenerPeriodoYYYYMM(fechaNormalizada);
+        const aviso = folio || (idServicio ? `${idServicio}-${periodo}` : "");
+
+        const resultado = clasificar(tipo, claveLectura, plataforma);
+        if (resultado === "COMPLETADO") resumen.completados += 1;
+        else if (resultado === "FALLIDO") resumen.fallidos += 1;
+        else if (resultado === "PENDIENTE") resumen.pendientes += 1;
+        else if (resultado === "POR_REVISAR") resumen.por_revisar += 1;
+
+        const estadoPlataforma = plataforma || (resultado === "PENDIENTE" ? "ASIGNADO" : "Atendido");
+        const estadoRespuesta = resultado === "PENDIENTE" ? "Pendiente" : "Completado";
 
         return {
             fila: indice + 2,
             cod_lector: obtener(fila, "codLector"),
             nombre_lector: obtener(fila, "nombreLector"),
             cuenta_contrato: idServicio,
-            aviso: idServicio,
+            aviso,
             medidor: obtener(fila, "medidor"),
             direccion: columnasDireccion
                 .map(columna => String(fila[columna] ?? "").trim())
@@ -269,14 +315,14 @@ function procesarExcelLecturas(origen, tipo) {
             localidad: obtener(fila, "localidad"),
             coordenada_x: obtener(fila, "coordenadaX") || null,
             coordenada_y: obtener(fila, "coordenadaY") || null,
-            fecha: obtener(fila, "fecha"),
-            hora: obtener(fila, "hora"),
+            fecha: fechaNormalizada || fechaBruta || null,
+            hora: horaNormalizada || horaBruta || null,
             accion: claveLectura,
-            observacion: obtener(fila, "claveObs"),
+            observacion: obtener(fila, "claveObs") || null,
             tipo,
-            estado_plataforma: "Atendido",
-            estado_respuesta: "Completado",
-            resultado: claveLectura ? "EXITOSO" : "PENDIENTE",
+            estado_plataforma: estadoPlataforma,
+            estado_respuesta: estadoRespuesta,
+            resultado,
             errores
         };
     });
