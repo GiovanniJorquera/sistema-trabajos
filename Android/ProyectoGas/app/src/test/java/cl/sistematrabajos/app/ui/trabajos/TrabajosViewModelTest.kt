@@ -1,9 +1,12 @@
 package cl.sistematrabajos.app.ui.trabajos
 
 import cl.sistematrabajos.app.MainDispatcherRule
+import cl.sistematrabajos.app.data.local.CierrePendienteEntity
+import cl.sistematrabajos.app.data.local.CierreQueueStore
 import cl.sistematrabajos.app.data.local.SessionStorage
 import cl.sistematrabajos.app.data.repository.AuthRepository
 import cl.sistematrabajos.app.data.repository.TrabajosRepository
+import cl.sistematrabajos.app.model.CierreResponse
 import cl.sistematrabajos.app.model.HealthResponse
 import cl.sistematrabajos.app.model.LoginRequest
 import cl.sistematrabajos.app.model.LoginResponse
@@ -13,7 +16,10 @@ import cl.sistematrabajos.app.network.ApiService
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.test.runTest
+import okhttp3.MultipartBody
+import okhttp3.RequestBody
 import org.junit.Assert.assertEquals
 import org.junit.Rule
 import org.junit.Test
@@ -75,6 +81,35 @@ class TrabajosViewModelTest {
             val filtered = if (tipo.isNullOrBlank()) trabajos else trabajos.filter { it.tipo == tipo }
             return Response.success(TrabajosResponse(success = true, data = filtered, total = filtered.size))
         }
+
+        override suspend fun enviarCierre(
+            trabajoId: Int,
+            foto: MultipartBody.Part,
+            payload: RequestBody
+        ): Response<CierreResponse> = Response.success(CierreResponse(true))
+    }
+
+    private class FakeCierreQueueStore : CierreQueueStore {
+        private val items = MutableStateFlow<List<CierrePendienteEntity>>(emptyList())
+
+        override suspend fun enqueue(cierre: CierrePendienteEntity) {
+            items.value = items.value + cierre
+        }
+
+        override suspend fun getPendingSync(): List<CierrePendienteEntity> =
+            items.value.filter { !it.synced }
+
+        override fun observePendingTrabajoIds(): Flow<List<Int>> =
+            items.map { list -> list.filter { !it.synced }.map { it.trabajoId } }
+
+        override suspend fun markAsSynced(clientEventId: String) {
+            items.value = items.value.map {
+                if (it.clientEventId == clientEventId) it.copy(synced = true) else it
+            }
+        }
+
+        override suspend fun getByClientEventId(clientEventId: String): CierrePendienteEntity? =
+            items.value.find { it.clientEventId == clientEventId }
     }
 
     private fun crearTrabajo(
@@ -137,5 +172,64 @@ class TrabajosViewModelTest {
 
         assertEquals(listOf(1, 2), viewModel.miRutaTrabajos.value.map { it.id })
         assertEquals(listOf(3), viewModel.apoyoCuadrillaTrabajos.value.map { it.id })
+    }
+
+    @Test
+    fun `al encolar cierre offline el trabajo se oculta inmediatamente de la lista pendiente sin requerir red`() = runTest {
+        val lista = listOf(
+            crearTrabajo(id = 1, aviso = "AV-01", trabajadorId = 10, esMiRuta = true),
+            crearTrabajo(id = 2, aviso = "AV-02", trabajadorId = 10, esMiRuta = true),
+            crearTrabajo(id = 3, aviso = "AV-03", trabajadorId = 22, esMiRuta = false)
+        )
+        val api = FakeApiService(lista)
+        val session = FakeSessionStorage(trabajadorId = 10, cuadrillaId = 5)
+        val queue = FakeCierreQueueStore()
+        val viewModel = TrabajosViewModel(AuthRepository(api, session), TrabajosRepository(api), queue)
+
+        viewModel.cargarTrabajos()
+        assertEquals(listOf(1, 2), viewModel.miRutaTrabajos.value.map { it.id })
+        assertEquals(listOf(3), viewModel.apoyoCuadrillaTrabajos.value.map { it.id })
+
+        // Simular cierre offline de trabajo id=1 y trabajo id=3 sin volver a llamar a la API
+        queue.enqueue(
+            CierrePendienteEntity(
+                clientEventId = "uuid-1",
+                trabajoId = 1,
+                cerradoEn = "2026-11-28T15:00:00Z",
+                gpsLat = -36.82,
+                gpsLng = -73.04,
+                indiceConsumo = "04521",
+                indiceOcrSugerido = "04521",
+                corregidoPorTrabajador = false,
+                medidorDetectado = "M-1",
+                hayDiscrepanciaMedidor = false,
+                accion = "LECTURA EFECTIVA",
+                resultado = "COMPLETADO",
+                numeroSello = null,
+                fotoLocalPath = "/tmp/1.jpg"
+            )
+        )
+        queue.enqueue(
+            CierrePendienteEntity(
+                clientEventId = "uuid-3",
+                trabajoId = 3,
+                cerradoEn = "2026-11-28T15:05:00Z",
+                gpsLat = -36.82,
+                gpsLng = -73.04,
+                indiceConsumo = null,
+                indiceOcrSugerido = null,
+                corregidoPorTrabajador = false,
+                medidorDetectado = "M-3",
+                hayDiscrepanciaMedidor = false,
+                accion = "CASA CERRADA",
+                resultado = "FALLIDO",
+                numeroSello = null,
+                fotoLocalPath = "/tmp/3.jpg"
+            )
+        )
+
+        assertEquals(listOf(2), viewModel.trabajos.value.map { it.id })
+        assertEquals(listOf(2), viewModel.miRutaTrabajos.value.map { it.id })
+        assertEquals(emptyList<Int>(), viewModel.apoyoCuadrillaTrabajos.value.map { it.id })
     }
 }

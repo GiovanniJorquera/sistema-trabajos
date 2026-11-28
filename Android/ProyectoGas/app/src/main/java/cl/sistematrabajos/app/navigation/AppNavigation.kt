@@ -9,10 +9,15 @@ import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
+import cl.sistematrabajos.app.data.local.AppDatabase
+import cl.sistematrabajos.app.data.local.RoomCierreQueueStore
 import cl.sistematrabajos.app.data.local.TokenManager
 import cl.sistematrabajos.app.data.repository.AuthRepository
 import cl.sistematrabajos.app.data.repository.TrabajosRepository
+import cl.sistematrabajos.app.location.FusedLocationProvider
+import cl.sistematrabajos.app.media.AndroidPhotoCompressor
 import cl.sistematrabajos.app.network.RetrofitClient
+import cl.sistematrabajos.app.sync.WorkManagerSyncScheduler
 import cl.sistematrabajos.app.ui.detail.TrabajoDetailScreen
 import cl.sistematrabajos.app.ui.detail.TrabajoDetailViewModel
 import cl.sistematrabajos.app.ui.home.HomeScreen
@@ -48,6 +53,11 @@ fun AppNavigation() {
 
     val authRepository = AuthRepository(apiService, tokenManager)
     val trabajosRepository = TrabajosRepository(apiService)
+    val appDatabase = AppDatabase.getInstance(context)
+    val cierreQueueStore = RoomCierreQueueStore(appDatabase.cierrePendienteDao())
+    val locationProvider = FusedLocationProvider(context)
+    val photoCompressor = AndroidPhotoCompressor(context)
+    val syncScheduler = WorkManagerSyncScheduler(context)
 
     val token by tokenManager.tokenFlow.collectAsState(initial = null)
     val startDestination = if (token.isNullOrEmpty()) Screen.Login.route else Screen.Home.route
@@ -87,7 +97,7 @@ fun AppNavigation() {
             val tipoParam = backStackEntry.arguments?.getString("tipo")
             val tipoInicial = if (tipoParam == "ALL") null else tipoParam
 
-            val viewModel = TrabajosViewModel(authRepository, trabajosRepository)
+            val viewModel = TrabajosViewModel(authRepository, trabajosRepository, cierreQueueStore)
             TrabajosListScreen(
                 viewModel = viewModel,
                 tipoInicial = tipoInicial,
@@ -103,7 +113,14 @@ fun AppNavigation() {
             arguments = listOf(navArgument("trabajoId") { type = NavType.IntType })
         ) { backStackEntry ->
             val trabajoId = backStackEntry.arguments?.getInt("trabajoId") ?: 0
-            val viewModel = TrabajoDetailViewModel(trabajosRepository, trabajoId)
+            val viewModel = TrabajoDetailViewModel(
+                trabajosRepository = trabajosRepository,
+                trabajoId = trabajoId,
+                locationProvider = locationProvider,
+                photoCompressor = photoCompressor,
+                cierreQueueStore = cierreQueueStore,
+                syncScheduler = syncScheduler
+            )
             TrabajoDetailScreen(
                 viewModel = viewModel,
                 onNavigateBack = { navController.popBackStack() }
