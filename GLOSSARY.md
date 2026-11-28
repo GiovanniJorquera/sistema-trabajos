@@ -69,3 +69,29 @@ _Avoid_: Carga masiva, subida de archivo, sincronización externa
 **Historial de Cambios**:
 Registro de auditoría que preserva las modificaciones de estado o valores de un trabajo entre importaciones sucesivas.
 _Avoid_: Log, bitácora de eventos, traza
+
+## OCR y Cierre en Terreno
+
+**Índice de Consumo**:
+Valor numérico del medidor registrado durante una Lectura o cierre en terreno.
+Puede ser reconocido por OCR y corregido manualmente por el Trabajador antes de confirmarse.
+_Avoid_: Lectura OCR, consumo OCR, valor escaneado
+
+**Cierre**:
+Confirmación operativa desde Android de la ejecución de un Trabajo, acompañada de evidencia,
+fecha real de terreno, ubicación GPS y resultado.
+_Avoid_: Finalización, cierre final, envío offline
+
+**Origen de Cierre**:
+Procedencia que identifica quién registró el cierre de un Trabajo:
+`EXCEL`, `ANDROID` u `OFICINA`.
+_Avoid_: Fuente, autoría del estado, canal
+
+**Evidencia**:
+Fotografía comprimida asociada a un Cierre y almacenada por el servidor bajo su período.
+_Avoid_: Imagen adjunta, foto de terreno
+
+**Alerta de Discrepancia**:
+Registro que compara valores de Excel con datos capturados en terreno, o detecta cambios de
+Medidor, Resultado o Cuadrilla que requieren revisión.
+_Avoid_: Incidencia, conflicto sin resolver, excepción

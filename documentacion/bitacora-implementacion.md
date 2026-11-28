@@ -477,3 +477,75 @@ Se verificaron la sintaxis de los módulos backend, el mapeo de columnas de dire
 #### Verificación
 
 Se validaron los casos de mapeo y compatibilidad de archivos con XLSX de prueba, la consulta de conteos con filtros y la compilación del frontend. Las pruebas específicas de notificaciones de importación pasaron (2 pruebas). El build continúa advirtiendo que el bundle inicial excede el presupuesto de 500 kB; no se verificó contra la base remota.
+
+## 14. OCR, cierres offline y alertas de discrepancia
+
+### Backend
+
+- Se agregó la migración `backend/migrate-ocr-esquema.js`, ejecutable con
+  `npm run migrate:ocr-esquema`.
+- La migración agrega `origen_cierre`, `cerrado_en`, `numero_sello` y `observacion`
+  a `trabajos`, y crea `lecturas_ocr`, `alertas_discrepancia` e amplía
+  `historial_cambios` con referencias a alertas y usuarios.
+- `POST /api/trabajos/:id/cierre` recibe fotografía, GPS, fecha de terreno,
+  resultado, acción, índice OCR, índice confirmado, medidor detectado y número
+  de sello. El campo multipart es `foto` y el payload puede enviarse en `datos`
+  o `payload`.
+- El cierre es idempotente mediante `client_event_id`.
+- Las fotografías se almacenan bajo `UPLOADS_DIR/YYYYMM/` y se sirven desde
+  `/api/evidencias/:periodo/:archivo` con autenticación JWT.
+- `GET /api/alertas` entrega alertas filtrables y el contador de pendientes.
+- `POST /api/alertas/:id/resolver` permite aprobar o descartar medidores,
+  mantener terreno, aceptar Excel o reabrir trabajos, dejando auditoría en
+  `historial_cambios`.
+- `GET /api/trabajos/exportar` genera un reporte `.xlsx` de novedades de
+  cierres, lecturas, medidores y evidencias.
+- Las reimportaciones protegen cierres con `origen_cierre = ANDROID` y generan
+  discrepancias ante conflictos finales de resultado o cuadrilla.
+
+### Frontend web
+
+- La vista de trabajos incluye la pestaña `Alertas pendientes`, un contador,
+  filtros por estado y tipo, y panel comparativo con evidencia fotográfica,
+  lectura OCR, GPS, hora y datos Excel vs. terreno.
+- Las resoluciones disponibles se envían desde el panel lateral/modal y se
+  registra la observación opcional del supervisor.
+- Se agregó descarga de `novedades-trabajos.xlsx` con filtros de fecha y tipo.
+- El servicio Angular obtiene evidencia mediante la ruta autenticada de
+  evidencias.
+
+### Android
+
+- La aplicación usa CameraX y ML Kit Text Recognition v2 bundled para OCR
+  100% offline del índice de consumo.
+- El campo reconocido sigue siendo editable por el trabajador. El cierre exige
+  fotografía, GPS y validación/corrección del medidor.
+- El formulario admite acciones canónicas de lectura y número de sello opcional
+  en cortes.
+- Los trabajos se presentan separados en `Mi Ruta` y `Apoyo a Cuadrilla`.
+- Room persiste la cola `cierres_pendientes` y el caché de trabajos.
+- WorkManager sincroniza cierres pendientes al recuperar conectividad.
+- El trabajo se oculta de la lista pendiente local al encolar el cierre.
+- Solo después de una respuesta HTTP exitosa se marca el cierre como sincronizado
+  y se elimina su fotografía local.
+- La ubicación se obtiene con `FusedLocationProviderClient` y se solicitan
+  permisos de cámara y ubicación.
+
+### Pruebas existentes
+
+- Backend: pruebas Node para migración OCR, cierres/evidencias, protección de
+  importaciones, alertas y exportación.
+- Android: pruebas JUnit para repositorios, clasificación OCR, cola/sync,
+  ViewModels, caché y separación de rutas. Existe una prueba de contexto
+  instrumentada.
+- Web: pruebas Angular para servicios y componente de trabajos, incluyendo
+  alertas y exportación.
+
+### Pendientes y limitaciones
+
+- Ejecutar la migración OCR contra la base remota antes de desplegar el backend.
+- Probar una carga completa con datos reales y verificar el almacenamiento físico
+  de `UPLOADS_DIR`.
+- Continuar verificando la sincronización con red real y dispositivos físicos.
+- Mantener el presupuesto del bundle Angular bajo vigilancia; el build aún puede
+  advertir por exceder el tamaño inicial configurado.
