@@ -1,5 +1,8 @@
+const XLSX = require("xlsx");
 const pool = require("../config/database");
 const { registrarAuditoria } = require("../utils/auditoria");
+
+const TIPOS_TRABAJO_VALIDOS = new Set(["CORTE", "REPOSICION", "LECTURA"]);
 
 const obtenerTrabajos = async (req, res) => {
   try {
@@ -333,8 +336,117 @@ const calcularGanancias = async (req, res) => {
   }
 };
 
+/**
+ * Exporta novedades y cierres de trabajos en formato .xlsx (GET /api/trabajos/exportar).
+ */
+const exportarTrabajosXlsx = async (req, res) => {
+  try {
+    const fechaDesde = req.query.fecha_desde ? String(req.query.fecha_desde).trim() : null;
+    const fechaHasta = req.query.fecha_hasta ? String(req.query.fecha_hasta).trim() : null;
+    const tipo = req.query.tipo ? String(req.query.tipo).trim().toUpperCase() : null;
+
+    if (tipo && !TIPOS_TRABAJO_VALIDOS.has(tipo)) {
+      return res.status(400).json({ success: false, message: "Tipo de trabajo no válido" });
+    }
+
+    let sql = `
+      SELECT
+        t.id,
+        t.aviso,
+        t.cuenta_contrato,
+        t.tipo,
+        t.fecha,
+        t.medidor,
+        lo.medidor_detectado,
+        lo.indice_consumo,
+        t.resultado,
+        t.accion,
+        t.origen_cierre,
+        t.numero_sello,
+        c.nombre AS cuadrilla_nombre,
+        tr.nombre AS trabajador_nombre,
+        t.cerrado_en,
+        lo.gps_lat,
+        lo.gps_lng,
+        lo.foto_url
+      FROM trabajos t
+      LEFT JOIN cuadrillas c ON c.id = t.cuadrilla_id
+      LEFT JOIN trabajadores tr ON tr.id = t.trabajador_id
+      LEFT JOIN lecturas_ocr lo ON lo.id = (
+        SELECT lo2.id
+        FROM lecturas_ocr lo2
+        WHERE lo2.trabajo_id = t.id
+        ORDER BY lo2.id DESC
+        LIMIT 1
+      )
+      WHERE 1=1
+    `;
+    const params = [];
+
+    if (fechaDesde) {
+      sql += " AND t.fecha >= ?";
+      params.push(fechaDesde);
+    }
+    if (fechaHasta) {
+      sql += " AND t.fecha <= ?";
+      params.push(fechaHasta);
+    }
+    if (tipo) {
+      sql += " AND t.tipo = ?";
+      params.push(tipo);
+    }
+
+    sql += " ORDER BY t.fecha DESC, t.id DESC";
+
+    const [rows] = await pool.query(sql, params);
+
+    const filasExcel = rows.map((row) => ({
+      "Aviso": row.aviso || "",
+      "Cuenta Contrato": row.cuenta_contrato || "",
+      "Tipo de Trabajo": row.tipo || "",
+      "Fecha": row.fecha || "",
+      "Medidor": row.medidor || "",
+      "Medidor Terreno": row.medidor_detectado || "",
+      "Índice de Consumo": row.indice_consumo || "",
+      "Resultado": row.resultado || "",
+      "Acción": row.accion || "",
+      "Origen Cierre": row.origen_cierre || "",
+      "Número de Sello": row.numero_sello || "",
+      "Cuadrilla": row.cuadrilla_nombre || "",
+      "Trabajador": row.trabajador_nombre || "",
+      "Cerrado En": row.cerrado_en || "",
+      "GPS Lat": row.gps_lat ?? "",
+      "GPS Lng": row.gps_lng ?? "",
+      "Foto Evidencia": row.foto_url || ""
+    }));
+
+    const workbook = XLSX.utils.book_new();
+    const worksheet = XLSX.utils.json_to_sheet(filasExcel);
+    XLSX.utils.book_append_sheet(workbook, worksheet, "Novedades");
+
+    const buffer = XLSX.write(workbook, { type: "buffer", bookType: "xlsx" });
+
+    res.setHeader(
+      "Content-Type",
+      "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+    );
+    res.setHeader(
+      "Content-Disposition",
+      'attachment; filename="novedades-trabajos.xlsx"'
+    );
+    return res.status(200).send(buffer);
+  } catch (error) {
+    console.error("Error al exportar trabajos:", error);
+    return res.status(500).json({
+      success: false,
+      message: "Error al exportar novedades"
+    });
+  }
+};
+
 module.exports = {
   obtenerTrabajos,
   obtenerTrabajadoresTrabajos,
-  calcularGanancias
+  calcularGanancias,
+  exportarTrabajosXlsx
 };

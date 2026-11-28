@@ -5,6 +5,7 @@ const {
     COLUMNAS_TRABAJOS,
     SQL_LECTURAS_OCR,
     SQL_ALERTAS_DISCREPANCIA,
+    SQL_HISTORIAL_CAMBIOS,
     migrarEsquemaOcr
 } = require("../migrate-ocr-esquema");
 
@@ -26,6 +27,9 @@ describe("migrate-ocr-esquema", () => {
         assert.match(SQL_ALERTAS_DISCREPANCIA, /'MEDIDOR_NUEVO'/);
         assert.match(SQL_ALERTAS_DISCREPANCIA, /'CONFLICTO_RESULTADO'/);
         assert.match(SQL_ALERTAS_DISCREPANCIA, /'CONFLICTO_CUADRILLA'/);
+
+        assert.match(SQL_HISTORIAL_CAMBIOS, /CREATE TABLE IF NOT EXISTS historial_cambios/);
+        assert.match(SQL_HISTORIAL_CAMBIOS, /trabajo_id INT NOT NULL/);
     });
 
     it("agrega solo las columnas faltantes de forma idempotente", async () => {
@@ -48,5 +52,6 @@ describe("migrate-ocr-esquema", () => {
         assert.ok(alters.every(a => !a.sql.includes("origen_cierre")));
         assert.ok(ejecutadas.some(e => e.sql.includes("CREATE TABLE IF NOT EXISTS lecturas_ocr")));
         assert.ok(ejecutadas.some(e => e.sql.includes("CREATE TABLE IF NOT EXISTS alertas_discrepancia")));
+        assert.ok(ejecutadas.some(e => e.sql.includes("CREATE TABLE IF NOT EXISTS historial_cambios")));
     });
 });

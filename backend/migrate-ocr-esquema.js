@@ -50,6 +50,24 @@ CREATE TABLE IF NOT EXISTS alertas_discrepancia (
 );
 `;
 
+const SQL_HISTORIAL_CAMBIOS = `
+CREATE TABLE IF NOT EXISTS historial_cambios (
+    id INT AUTO_INCREMENT PRIMARY KEY,
+    trabajo_id INT NOT NULL,
+    alerta_id INT NULL,
+    usuario_id INT NULL,
+    accion VARCHAR(100) NOT NULL,
+    campo VARCHAR(100) NULL,
+    valor_anterior VARCHAR(255) NULL,
+    valor_nuevo VARCHAR(255) NULL,
+    observacion TEXT NULL,
+    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+    FOREIGN KEY (trabajo_id) REFERENCES trabajos(id) ON DELETE CASCADE,
+    FOREIGN KEY (alerta_id) REFERENCES alertas_discrepancia(id) ON DELETE SET NULL,
+    FOREIGN KEY (usuario_id) REFERENCES usuarios(id) ON DELETE SET NULL
+);
+`;
+
 async function migrarEsquemaOcr(connection) {
     for (const [nombre, definicion] of COLUMNAS_TRABAJOS) {
         const [existentes] = await connection.execute(
@@ -67,6 +85,7 @@ async function migrarEsquemaOcr(connection) {
 
     await connection.query(SQL_LECTURAS_OCR);
     await connection.query(SQL_ALERTAS_DISCREPANCIA);
+    await connection.query(SQL_HISTORIAL_CAMBIOS);
 }
 
 async function main() {
@@ -104,5 +123,6 @@ module.exports = {
     COLUMNAS_TRABAJOS,
     SQL_LECTURAS_OCR,
     SQL_ALERTAS_DISCREPANCIA,
+    SQL_HISTORIAL_CAMBIOS,
     migrarEsquemaOcr
 };

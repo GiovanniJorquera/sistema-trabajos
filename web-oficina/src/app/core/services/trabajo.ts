@@ -12,6 +12,12 @@ export interface FiltrosTrabajos {
   offset?: number;
 }
 
+export interface FiltrosExportacion {
+  fecha_desde?: string;
+  fecha_hasta?: string;
+  tipo?: string;
+}
+
 export interface RespuestaTrabajos {
   success: boolean;
   total: number;
@@ -40,5 +46,18 @@ export class TrabajoService {
     if (filtros.offset !== undefined) params = params.set('offset', filtros.offset);
 
     return this.http.get<RespuestaTrabajos>(this.apiUrl, { params });
+  }
+
+  exportarNovedades(filtros: FiltrosExportacion = {}): Observable<Blob> {
+    let params = new HttpParams();
+
+    if (filtros.fecha_desde) params = params.set('fecha_desde', filtros.fecha_desde);
+    if (filtros.fecha_hasta) params = params.set('fecha_hasta', filtros.fecha_hasta);
+    if (filtros.tipo) params = params.set('tipo', filtros.tipo);
+
+    return this.http.get(`${this.apiUrl}/exportar`, {
+      params,
+      responseType: 'blob'
+    });
   }
 }
