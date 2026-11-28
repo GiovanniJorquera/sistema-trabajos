@@ -1,5 +1,6 @@
 package cl.sistematrabajos.app.data.repository
 
+import cl.sistematrabajos.app.BuildConfig
 import cl.sistematrabajos.app.data.local.SessionStorage
 import cl.sistematrabajos.app.model.LoginRequest
 import cl.sistematrabajos.app.network.ApiService
@@ -25,7 +26,9 @@ class AuthRepository(
                     tokenManager.saveSession(
                         token = body.token,
                         usuarioNombre = body.usuario.nombre,
-                        cuadrillaNombre = body.usuario.nombreCuadrilla ?: "Sin cuadrilla",
+                        cuadrillaNombre = body.usuario.nombreCuadrilla
+                            ?: body.usuario.cuadrillaId?.let { "Cuadrilla #$it" }
+                            ?: "Sin cuadrilla",
                         trabajadorId = body.usuario.trabajadorId,
                         cuadrillaId = body.usuario.cuadrillaId
                     )
@@ -44,7 +47,25 @@ class AuthRepository(
         }
     }
 
+    suspend fun loginDemo(): NetworkResult<Boolean> {
+        if (!BuildConfig.DEBUG) {
+            return NetworkResult.Error("Modo demo disponible solo en compilación debug")
+        }
+        tokenManager.saveSession(
+            token = DEMO_OFFLINE_TOKEN,
+            usuarioNombre = "Juan Pérez (Demo)",
+            cuadrillaNombre = "Cuadrilla Norte",
+            trabajadorId = 10,
+            cuadrillaId = 5
+        )
+        return NetworkResult.Success(true)
+    }
+
     suspend fun logout() {
         tokenManager.clearSession()
+    }
+
+    companion object {
+        const val DEMO_OFFLINE_TOKEN = "demo-offline-token"
     }
 }

@@ -18,6 +18,9 @@ interface CierrePendienteDao {
     @Query("SELECT trabajoId FROM cierres_pendientes WHERE synced = 0")
     fun observePendingTrabajoIds(): Flow<List<Int>>
 
+    @Query("SELECT * FROM cierres_pendientes WHERE synced = 0 ORDER BY createdAtEpochMs DESC")
+    fun observePendingCierres(): Flow<List<CierrePendienteEntity>>
+
     @Query("UPDATE cierres_pendientes SET synced = 1 WHERE clientEventId = :clientEventId")
     suspend fun markAsSynced(clientEventId: String)
 

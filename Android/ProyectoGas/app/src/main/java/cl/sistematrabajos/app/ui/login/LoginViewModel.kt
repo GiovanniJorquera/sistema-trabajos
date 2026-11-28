@@ -45,4 +45,15 @@ class LoginViewModel(private val authRepository: AuthRepository) : ViewModel() {
             }
         }
     }
+
+    fun loginDemo() {
+        viewModelScope.launch {
+            _uiState.value = LoginUiState.Loading
+            when (val result = authRepository.loginDemo()) {
+                is NetworkResult.Success -> _uiState.value = LoginUiState.Success
+                is NetworkResult.Error -> _uiState.value = LoginUiState.Error(result.message)
+                else -> _uiState.value = LoginUiState.Error("No se pudo iniciar modo demo")
+            }
+        }
+    }
 }

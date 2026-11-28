@@ -3,6 +3,9 @@ package cl.sistematrabajos.app.media
 import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
+import android.graphics.Matrix
+import android.media.ExifInterface
+import androidx.core.graphics.scale
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.io.File
@@ -19,40 +22,61 @@ interface PhotoCompressor {
     ): String
 }
 
-class AndroidPhotoCompressor(private val context: Context) : PhotoCompressor {
+object ImageDecodeHelper {
 
-    override suspend fun compressToJpeg(
-        sourcePath: String,
-        maxDimensionPx: Int,
-        quality: Int
-    ): String = withContext(Dispatchers.IO) {
+    fun decodeSampledRotatedBitmap(sourcePath: String, maxDimensionPx: Int): Bitmap? {
         val sourceFile = File(sourcePath)
+        if (!sourceFile.exists()) return null
+
         val boundsOpts = BitmapFactory.Options().apply { inJustDecodeBounds = true }
         BitmapFactory.decodeFile(sourceFile.absolutePath, boundsOpts)
+        if (boundsOpts.outWidth <= 0 || boundsOpts.outHeight <= 0) return null
 
         val inSample = calculateInSampleSize(boundsOpts.outWidth, boundsOpts.outHeight, maxDimensionPx)
         val decodeOpts = BitmapFactory.Options().apply { inSampleSize = inSample }
-        val decoded = BitmapFactory.decodeFile(sourceFile.absolutePath, decodeOpts)
-            ?: throw IllegalStateException("No se pudo decodificar la fotografía en $sourcePath")
+        val decoded = BitmapFactory.decodeFile(sourceFile.absolutePath, decodeOpts) ?: return null
 
-        val scaled = scaleIfNeeded(decoded, maxDimensionPx)
-        val outDir = File(context.filesDir, "cierres_pendientes").apply { mkdirs() }
-        val outFile = File(outDir, "cierre_${UUID.randomUUID()}.jpg")
-
-        FileOutputStream(outFile).use { fos ->
-            scaled.compress(Bitmap.CompressFormat.JPEG, quality, fos)
+        val rotated = applyExifOrientation(decoded, sourceFile.absolutePath)
+        if (rotated !== decoded) {
+            decoded.recycle()
         }
 
-        if (scaled !== decoded) {
-            scaled.recycle()
+        val scaled = scaleIfNeeded(rotated, maxDimensionPx)
+        if (scaled !== rotated) {
+            rotated.recycle()
         }
-        decoded.recycle()
+        return scaled
+    }
 
-        if (sourceFile.absolutePath.startsWith(context.cacheDir.absolutePath)) {
-            sourceFile.delete()
+    private fun applyExifOrientation(bitmap: Bitmap, path: String): Bitmap {
+        val orientation = try {
+            ExifInterface(path).getAttributeInt(
+                ExifInterface.TAG_ORIENTATION,
+                ExifInterface.ORIENTATION_NORMAL
+            )
+        } catch (_: Exception) {
+            ExifInterface.ORIENTATION_NORMAL
         }
 
-        outFile.absolutePath
+        val matrix = Matrix()
+        when (orientation) {
+            ExifInterface.ORIENTATION_ROTATE_90 -> matrix.postRotate(90f)
+            ExifInterface.ORIENTATION_ROTATE_180 -> matrix.postRotate(180f)
+            ExifInterface.ORIENTATION_ROTATE_270 -> matrix.postRotate(270f)
+            ExifInterface.ORIENTATION_FLIP_HORIZONTAL -> matrix.preScale(-1f, 1f)
+            ExifInterface.ORIENTATION_FLIP_VERTICAL -> matrix.preScale(1f, -1f)
+            ExifInterface.ORIENTATION_TRANSPOSE -> {
+                matrix.postRotate(90f)
+                matrix.preScale(-1f, 1f)
+            }
+            ExifInterface.ORIENTATION_TRANSVERSE -> {
+                matrix.postRotate(270f)
+                matrix.preScale(-1f, 1f)
+            }
+            else -> return bitmap
+        }
+
+        return Bitmap.createBitmap(bitmap, 0, 0, bitmap.width, bitmap.height, matrix, true)
     }
 
     private fun calculateInSampleSize(width: Int, height: Int, maxDim: Int): Int {
@@ -72,6 +96,36 @@ class AndroidPhotoCompressor(private val context: Context) : PhotoCompressor {
         val ratio = maxDim.toFloat() / largest.toFloat()
         val targetW = (bitmap.width * ratio).roundToInt().coerceAtLeast(1)
         val targetH = (bitmap.height * ratio).roundToInt().coerceAtLeast(1)
-        return Bitmap.createScaledBitmap(bitmap, targetW, targetH, true)
+        return bitmap.scale(targetW, targetH, true)
+    }
+}
+
+class AndroidPhotoCompressor(private val context: Context) : PhotoCompressor {
+
+    override suspend fun compressToJpeg(
+        sourcePath: String,
+        maxDimensionPx: Int,
+        quality: Int
+    ): String = withContext(Dispatchers.IO) {
+        val sourceFile = File(sourcePath)
+        val prepared = ImageDecodeHelper.decodeSampledRotatedBitmap(sourcePath, maxDimensionPx)
+            ?: throw IllegalStateException("No se pudo decodificar la fotografía en $sourcePath")
+
+        val outDir = File(context.filesDir, "cierres_pendientes").apply { mkdirs() }
+        val outFile = File(outDir, "cierre_${UUID.randomUUID()}.jpg")
+
+        try {
+            FileOutputStream(outFile).use { fos ->
+                prepared.compress(Bitmap.CompressFormat.JPEG, quality, fos)
+            }
+        } finally {
+            prepared.recycle()
+        }
+
+        if (sourceFile.absolutePath.startsWith(context.cacheDir.absolutePath)) {
+            sourceFile.delete()
+        }
+
+        outFile.absolutePath
     }
 }

@@ -7,6 +7,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
+import cl.sistematrabajos.app.BuildConfig
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -28,6 +29,8 @@ fun LoginScreen(
             modifier = Modifier
                 .fillMaxSize()
                 .padding(innerPadding)
+                .consumeWindowInsets(innerPadding)
+                .imePadding()
                 .padding(16.dp),
             contentAlignment = Alignment.Center
         ) {
@@ -43,7 +46,7 @@ fun LoginScreen(
                 OutlinedTextField(
                     value = usuario,
                     onValueChange = { usuario = it },
-                    label = { Text("Usuario / R UT") },
+                    label = { Text("Usuario / RUT") },
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth()
                 )
@@ -76,6 +79,16 @@ fun LoginScreen(
                         )
                     } else {
                         Text("Ingresar")
+                    }
+                }
+
+                if (BuildConfig.DEBUG) {
+                    OutlinedButton(
+                        onClick = { viewModel.loginDemo() },
+                        modifier = Modifier.fillMaxWidth(),
+                        enabled = uiState !is LoginUiState.Loading
+                    ) {
+                        Text("Entrar en Modo Demo Offline (Debug)")
                     }
                 }
 

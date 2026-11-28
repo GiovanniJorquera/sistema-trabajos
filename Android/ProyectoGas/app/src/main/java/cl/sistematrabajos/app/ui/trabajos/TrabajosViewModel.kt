@@ -2,12 +2,14 @@ package cl.sistematrabajos.app.ui.trabajos
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import cl.sistematrabajos.app.data.local.CierrePendienteEntity
 import cl.sistematrabajos.app.data.local.CierreQueueStore
 import cl.sistematrabajos.app.data.local.EmptyCierreQueueStore
 import cl.sistematrabajos.app.data.repository.AuthRepository
 import cl.sistematrabajos.app.data.repository.TrabajosRepository
 import cl.sistematrabajos.app.model.Trabajo
 import cl.sistematrabajos.app.network.NetworkResult
+import cl.sistematrabajos.app.ui.home.HomeViewModel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -21,6 +23,7 @@ class TrabajosViewModel(
 ) : ViewModel() {
 
     private val _rawTrabajos = MutableStateFlow<List<Trabajo>>(emptyList())
+    private val _vistaActual = MutableStateFlow<String?>(null)
 
     private val _trabajos = MutableStateFlow<List<Trabajo>>(emptyList())
     val trabajos: StateFlow<List<Trabajo>> = _trabajos.asStateFlow()
@@ -37,16 +40,60 @@ class TrabajosViewModel(
     private val _errorMessage = MutableStateFlow<String?>(null)
     val errorMessage: StateFlow<String?> = _errorMessage.asStateFlow()
 
+    private data class FilterInputs(
+        val rawList: List<Trabajo>,
+        val pendingIds: Set<Int>,
+        val pendingCierres: Map<Int, CierrePendienteEntity>,
+        val vista: String?
+    )
+
     init {
         viewModelScope.launch {
-            combine(
+            val cierresInputsFlow = combine(
                 _rawTrabajos,
                 cierreQueueStore.observePendingTrabajoIds(),
+                cierreQueueStore.observePendingCierres(),
+                _vistaActual
+            ) { rawList, pendingIds, pendingCierres, vista ->
+                FilterInputs(
+                    rawList = rawList,
+                    pendingIds = pendingIds.toSet(),
+                    pendingCierres = pendingCierres.associateBy { it.trabajoId },
+                    vista = vista
+                )
+            }
+
+            combine(
+                cierresInputsFlow,
                 authRepository.trabajadorIdFlow,
                 authRepository.cuadrillaIdFlow
-            ) { rawList, pendingIds, trabajadorId, cuadrillaId ->
-                val pendingSet = pendingIds.toSet()
-                val visibles = rawList.filterNot { it.id in pendingSet }
+            ) { inputs, trabajadorId, cuadrillaId ->
+                val actualizados = inputs.rawList.map { trabajo ->
+                    val cierreLocal = inputs.pendingCierres[trabajo.id]
+                    if (cierreLocal != null) {
+                        trabajo.copy(
+                            accion = cierreLocal.accion,
+                            resultado = cierreLocal.resultado
+                        )
+                    } else {
+                        trabajo
+                    }
+                }
+
+                val visibles = when (inputs.vista?.trim()?.uppercase()) {
+                    "REALIZADOS" -> actualizados.filter {
+                        it.resultado?.trim()?.uppercase() == "COMPLETADO"
+                    }
+                    "FALLIDAS" -> actualizados.filter {
+                        it.resultado?.trim()?.uppercase() == "FALLIDO"
+                    }
+                    "TODOS" -> actualizados
+                    "PENDIENTES" -> actualizados.filter {
+                        it.id !in inputs.pendingIds && HomeViewModel.esTrabajoPendiente(it)
+                    }
+                    else -> actualizados.filterNot { it.id in inputs.pendingIds }
+                }
+
                 val (miRuta, apoyo) = separarPorRuta(visibles, trabajadorId, cuadrillaId)
                 Triple(visibles, miRuta, apoyo)
             }.collect { (visibles, miRuta, apoyo) ->
@@ -57,11 +104,16 @@ class TrabajosViewModel(
         }
     }
 
-    fun cargarTrabajos(tipoFiltro: String? = null) {
+    fun cargarTrabajos(tipoFiltro: String? = null, vistaFiltro: String? = null) {
         viewModelScope.launch {
+            _vistaActual.value = vistaFiltro
             _isLoading.value = true
             _errorMessage.value = null
-            when (val result = trabajosRepository.getTrabajos(tipo = tipoFiltro)) {
+            val apiVista = when (vistaFiltro?.trim()?.uppercase()) {
+                "REALIZADOS", "TODOS" -> null
+                else -> vistaFiltro
+            }
+            when (val result = trabajosRepository.getTrabajos(tipo = tipoFiltro, vista = apiVista)) {
                 is NetworkResult.Success -> {
                     _rawTrabajos.value = result.data
                 }

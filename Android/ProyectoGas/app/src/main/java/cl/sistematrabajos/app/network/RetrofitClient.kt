@@ -1,7 +1,9 @@
 package cl.sistematrabajos.app.network
 
+import android.os.Handler
+import android.os.Looper
+import cl.sistematrabajos.app.BuildConfig
 import cl.sistematrabajos.app.data.local.TokenManager
-import kotlinx.coroutines.flow.firstOrNull
 import kotlinx.coroutines.runBlocking
 import okhttp3.Interceptor
 import okhttp3.OkHttpClient
@@ -12,27 +14,27 @@ import java.util.concurrent.TimeUnit
 
 object RetrofitClient {
 
-    // 10.0.2.2 es la IP para acceder a localhost del computador desde el emulador Android
     private const val BASE_URL = "https://api-sistema-trabajos.onrender.com/"
 
     fun create(tokenManager: TokenManager, onUnauthorized: () -> Unit): ApiService {
-        
+        val mainHandler = Handler(Looper.getMainLooper())
+
         val authInterceptor = Interceptor { chain ->
             val request = chain.request()
-            val token = runBlocking { tokenManager.tokenFlow.firstOrNull() }
+            val token = tokenManager.getCachedTokenSync()
             val requestBuilder = request.newBuilder()
 
-            if (!token.isNull_or_empty()) {
+            if (!token.isNullOrEmpty()) {
                 requestBuilder.addHeader("Authorization", "Bearer $token")
             }
 
             val response = chain.proceed(requestBuilder.build())
 
-            // Si el servidor responde 401 Unauthorized, cerramos sesión (excluyendo login) y ejecutamos en el hilo principal
+            // Si el servidor responde 401 Unauthorized (excluyendo login), cerramos sesión una sola vez para ese token
             if (response.code == 401 && !request.url.encodedPath.contains("api/auth/login")) {
-                runBlocking { tokenManager.clearSession() }
-                android.os.Handler(android.os.Looper.getMainLooper()).post {
-                    onUnauthorized()
+                if (tokenManager.consumeTokenOnUnauthorized(token)) {
+                    runBlocking { tokenManager.clearSession() }
+                    mainHandler.post { onUnauthorized() }
                 }
             }
 
@@ -40,7 +42,11 @@ object RetrofitClient {
         }
 
         val loggingInterceptor = HttpLoggingInterceptor().apply {
-            level = HttpLoggingInterceptor.Level.BODY
+            level = if (BuildConfig.DEBUG) {
+                HttpLoggingInterceptor.Level.BODY
+            } else {
+                HttpLoggingInterceptor.Level.NONE
+            }
         }
 
         val client = OkHttpClient.Builder()
@@ -58,5 +64,3 @@ object RetrofitClient {
             .create(ApiService::class.java)
     }
 }
-
-private fun String?.isNull_or_empty(): Boolean = this.isNullOrEmpty()

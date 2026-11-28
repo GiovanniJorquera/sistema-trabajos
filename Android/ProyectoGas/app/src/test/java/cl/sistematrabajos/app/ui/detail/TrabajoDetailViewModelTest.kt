@@ -44,7 +44,12 @@ class TrabajoDetailViewModelTest {
         override suspend fun login(request: LoginRequest): Response<LoginResponse> =
             Response.success(LoginResponse(false, null, null, null))
 
-        override suspend fun getTrabajos(tipo: String?, estado: String?): Response<TrabajosResponse> =
+        override suspend fun getTrabajos(
+            tipo: String?,
+            vista: String?,
+            limit: Int?,
+            offset: Int?
+        ): Response<TrabajosResponse> =
             Response.success(TrabajosResponse(true, listOf(trabajo), 1))
 
         override suspend fun enviarCierre(
@@ -252,6 +257,7 @@ class TrabajoDetailViewModelTest {
         assertEquals("/data/user/0/app/files/cierres_pendientes/cierre_42.jpg", item.fotoLocalPath)
         assertFalse(item.synced)
         assertEquals(1, scheduler.scheduledCount)
+        assertEquals("COMPLETADO", (vm.cierreConfirmado.value)?.resultado)
     }
 
     @Test

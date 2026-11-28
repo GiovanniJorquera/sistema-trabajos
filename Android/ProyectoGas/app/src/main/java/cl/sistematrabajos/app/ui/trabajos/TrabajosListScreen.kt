@@ -10,8 +10,12 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import cl.sistematrabajos.app.model.Trabajo
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -19,6 +23,7 @@ import cl.sistematrabajos.app.model.Trabajo
 fun TrabajosListScreen(
     viewModel: TrabajosViewModel,
     tipoInicial: String? = null,
+    vistaInicial: String? = "PENDIENTES",
     onNavigateBack: () -> Unit,
     onNavigateToDetail: (trabajoId: Int) -> Unit
 ) {
@@ -29,9 +34,23 @@ fun TrabajosListScreen(
 
     var searchQuery by remember { mutableStateOf("") }
     var selectedFilter by remember { mutableStateOf(tipoInicial) }
+    var selectedVista by remember { mutableStateOf(vistaInicial ?: "TODOS") }
 
-    LaunchedEffect(selectedFilter) {
-        viewModel.cargarTrabajos(tipoFiltro = selectedFilter)
+    val lifecycleOwner = LocalLifecycleOwner.current
+    DisposableEffect(lifecycleOwner, selectedFilter, selectedVista) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_RESUME) {
+                viewModel.cargarTrabajos(tipoFiltro = selectedFilter, vistaFiltro = selectedVista)
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose {
+            lifecycleOwner.lifecycle.removeObserver(observer)
+        }
+    }
+
+    LaunchedEffect(selectedFilter, selectedVista) {
+        viewModel.cargarTrabajos(tipoFiltro = selectedFilter, vistaFiltro = selectedVista)
     }
 
     val miRutaFiltrados = filtrarTrabajos(miRutaTrabajos, searchQuery)
@@ -40,7 +59,16 @@ fun TrabajosListScreen(
     Scaffold(
         topBar = {
             TopAppBar(
-                title = { Text("Mis Trabajos") },
+                title = {
+                    Text(
+                        when (selectedVista) {
+                            "REALIZADOS" -> "Trabajos Realizados"
+                            "FALLIDAS" -> "Trabajos Fallidos"
+                            "PENDIENTES" -> "Trabajos Pendientes"
+                            else -> "Mis Trabajos"
+                        }
+                    )
+                },
                 navigationIcon = {
                     TextButton(onClick = onNavigateBack) {
                         Text("Atrás")
@@ -53,8 +81,9 @@ fun TrabajosListScreen(
             modifier = Modifier
                 .fillMaxSize()
                 .padding(innerPadding)
+                .consumeWindowInsets(innerPadding)
                 .padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp)
+            verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
             OutlinedTextField(
                 value = searchQuery,
@@ -63,6 +92,34 @@ fun TrabajosListScreen(
                 modifier = Modifier.fillMaxWidth(),
                 singleLine = true
             )
+
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                FilterChip(
+                    selected = selectedVista == "PENDIENTES",
+                    onClick = { selectedVista = "PENDIENTES" },
+                    label = { Text("Pendientes") }
+                )
+                FilterChip(
+                    selected = selectedVista == "REALIZADOS",
+                    onClick = { selectedVista = "REALIZADOS" },
+                    label = { Text("Realizados") }
+                )
+                FilterChip(
+                    selected = selectedVista == "FALLIDAS",
+                    onClick = { selectedVista = "FALLIDAS" },
+                    label = { Text("Fallidas") }
+                )
+                FilterChip(
+                    selected = selectedVista == "TODOS",
+                    onClick = { selectedVista = "TODOS" },
+                    label = { Text("Todos") }
+                )
+            }
 
             Row(
                 modifier = Modifier
@@ -100,7 +157,13 @@ fun TrabajosListScreen(
                 Text(text = errorMessage ?: "", color = MaterialTheme.colorScheme.error)
             } else if (miRutaFiltrados.isEmpty() && apoyoFiltrados.isEmpty()) {
                 Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                    Text("No se encontraron trabajos")
+                    Text(
+                        if (selectedVista == "REALIZADOS") {
+                            "Aún no hay trabajos realizados"
+                        } else {
+                            "No se encontraron trabajos"
+                        }
+                    )
                 }
             } else {
                 LazyColumn(
@@ -179,7 +242,18 @@ fun RutaSectionHeader(titulo: String, cantidad: Int, esApoyo: Boolean) {
 
 @Composable
 fun TrabajoItemCard(trabajo: Trabajo, esApoyo: Boolean = false, onClick: () -> Unit) {
+    val esRealizado = trabajo.resultado?.trim()?.uppercase() == "COMPLETADO"
+    val cardColors = if (esRealizado) {
+        CardDefaults.cardColors(
+            containerColor = Color(0xFFDCFCE7),
+            contentColor = Color(0xFF14532D)
+        )
+    } else {
+        CardDefaults.cardColors()
+    }
+
     Card(
+        colors = cardColors,
         modifier = Modifier
             .fillMaxWidth()
             .clickable(onClick = onClick)
@@ -195,13 +269,28 @@ fun TrabajoItemCard(trabajo: Trabajo, esApoyo: Boolean = false, onClick: () -> U
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Text(text = "Aviso: ${trabajo.aviso}", style = MaterialTheme.typography.titleMedium)
-                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                Text(
+                    text = "Aviso: ${trabajo.aviso}",
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = if (esRealizado) FontWeight.Bold else FontWeight.Medium
+                )
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
                     if (esApoyo && !trabajo.trabajadorNombre.isNullOrBlank()) {
                         SuggestionChip(
                             onClick = {},
                             label = { Text(trabajo.trabajadorNombre, style = MaterialTheme.typography.labelSmall) }
                         )
+                    }
+                    if (esRealizado) {
+                        Badge(
+                            containerColor = Color(0xFF16A34A),
+                            contentColor = Color.White
+                        ) {
+                            Text(text = "REALIZADO")
+                        }
                     }
                     Badge {
                         Text(text = trabajo.tipo)
@@ -217,8 +306,9 @@ fun TrabajoItemCard(trabajo: Trabajo, esApoyo: Boolean = false, onClick: () -> U
                 Text(text = "Acción: ${trabajo.accion}", style = MaterialTheme.typography.bodySmall)
             }
             Text(
-                text = "Estado: ${trabajo.estadoPlataforma ?: "Pendiente"} | Cuadrilla: ${trabajo.nombreCuadrilla ?: "N/D"}",
-                style = MaterialTheme.typography.bodySmall
+                text = "Resultado: ${trabajo.resultado ?: "PENDIENTE"} | Cuadrilla: ${trabajo.nombreCuadrilla ?: "N/D"}",
+                style = MaterialTheme.typography.bodySmall,
+                fontWeight = if (esRealizado) FontWeight.SemiBold else FontWeight.Normal
             )
         }
     }

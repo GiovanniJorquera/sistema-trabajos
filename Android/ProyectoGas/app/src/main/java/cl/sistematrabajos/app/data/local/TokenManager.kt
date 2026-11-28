@@ -6,7 +6,9 @@ import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.firstOrNull
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.runBlocking
 
 private val Context.dataStore by preferencesDataStore(name = "user_session")
 
@@ -38,8 +40,11 @@ class TokenManager(private val context: Context) : SessionStorage {
         private val CUADRILLA_ID_KEY = intPreferencesKey("cuadrilla_id")
     }
 
+    @Volatile
+    private var cachedToken: String? = null
+
     override val tokenFlow: Flow<String?> = context.dataStore.data.map { preferences ->
-        preferences[TOKEN_KEY]
+        preferences[TOKEN_KEY].also { cachedToken = it }
     }
 
     override val usuarioNombreFlow: Flow<String?> = context.dataStore.data.map { preferences ->
@@ -58,6 +63,21 @@ class TokenManager(private val context: Context) : SessionStorage {
         preferences[CUADRILLA_ID_KEY]
     }
 
+    fun getCachedTokenSync(): String? {
+        return cachedToken ?: runBlocking {
+            context.dataStore.data.map { it[TOKEN_KEY] }.firstOrNull()
+        }.also { cachedToken = it }
+    }
+
+    fun consumeTokenOnUnauthorized(failedToken: String?): Boolean {
+        if (failedToken.isNullOrEmpty()) return false
+        synchronized(this) {
+            if (cachedToken != failedToken) return false
+            cachedToken = null
+            return true
+        }
+    }
+
     override suspend fun saveSession(
         token: String,
         usuarioNombre: String,
@@ -65,6 +85,7 @@ class TokenManager(private val context: Context) : SessionStorage {
         trabajadorId: Int?,
         cuadrillaId: Int?
     ) {
+        cachedToken = token
         context.dataStore.edit { preferences ->
             preferences[TOKEN_KEY] = token
             preferences[USUARIO_NOMBRE_KEY] = usuarioNombre
@@ -83,6 +104,7 @@ class TokenManager(private val context: Context) : SessionStorage {
     }
 
     override suspend fun clearSession() {
+        cachedToken = null
         context.dataStore.edit { preferences ->
             preferences.clear()
         }

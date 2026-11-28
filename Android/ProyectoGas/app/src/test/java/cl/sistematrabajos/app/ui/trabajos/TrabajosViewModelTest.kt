@@ -71,13 +71,21 @@ class TrabajosViewModelTest {
     }
 
     private class FakeApiService(private val trabajos: List<Trabajo>) : ApiService {
+        var lastVista: String? = null
+
         override suspend fun checkHealth(): Response<HealthResponse> =
             Response.success(HealthResponse("ok", null))
 
         override suspend fun login(request: LoginRequest): Response<LoginResponse> =
             Response.success(LoginResponse(false, null, null, null))
 
-        override suspend fun getTrabajos(tipo: String?, estado: String?): Response<TrabajosResponse> {
+        override suspend fun getTrabajos(
+            tipo: String?,
+            vista: String?,
+            limit: Int?,
+            offset: Int?
+        ): Response<TrabajosResponse> {
+            lastVista = vista
             val filtered = if (tipo.isNullOrBlank()) trabajos else trabajos.filter { it.tipo == tipo }
             return Response.success(TrabajosResponse(success = true, data = filtered, total = filtered.size))
         }
@@ -101,6 +109,9 @@ class TrabajosViewModelTest {
 
         override fun observePendingTrabajoIds(): Flow<List<Int>> =
             items.map { list -> list.filter { !it.synced }.map { it.trabajoId } }
+
+        override fun observePendingCierres(): Flow<List<CierrePendienteEntity>> =
+            items.map { list -> list.filter { !it.synced } }
 
         override suspend fun markAsSynced(clientEventId: String) {
             items.value = items.value.map {
@@ -231,5 +242,65 @@ class TrabajosViewModelTest {
         assertEquals(listOf(2), viewModel.trabajos.value.map { it.id })
         assertEquals(listOf(2), viewModel.miRutaTrabajos.value.map { it.id })
         assertEquals(emptyList<Int>(), viewModel.apoyoCuadrillaTrabajos.value.map { it.id })
+    }
+
+    @Test
+    fun `cargarTrabajos reenvia vistaFiltro al backend`() = runTest {
+        val api = FakeApiService(emptyList())
+        val session = FakeSessionStorage()
+        val viewModel = TrabajosViewModel(AuthRepository(api, session), TrabajosRepository(api))
+
+        viewModel.cargarTrabajos(tipoFiltro = "CORTE", vistaFiltro = "FALLIDAS")
+
+        assertEquals("FALLIDAS", api.lastVista)
+    }
+
+    @Test
+    fun `vista REALIZADOS muestra completados y cierres locales completados sin enviar vista invalida al backend`() = runTest {
+        val lista = listOf(
+            crearTrabajo(id = 1, aviso = "AV-01", trabajadorId = 10, esMiRuta = true),
+            crearTrabajo(id = 2, aviso = "AV-02", trabajadorId = 10, esMiRuta = true).copy(
+                resultado = "COMPLETADO",
+                accion = "LECTURA EFECTIVA"
+            ),
+            crearTrabajo(id = 3, aviso = "AV-03", trabajadorId = 10, esMiRuta = true).copy(
+                resultado = "FALLIDO",
+                accion = "CASA CERRADA"
+            )
+        )
+        val api = FakeApiService(lista)
+        val queue = FakeCierreQueueStore()
+        val viewModel = TrabajosViewModel(
+            AuthRepository(api, FakeSessionStorage(trabajadorId = 10, cuadrillaId = 5)),
+            TrabajosRepository(api),
+            queue
+        )
+
+        viewModel.cargarTrabajos(vistaFiltro = "REALIZADOS")
+
+        assertEquals(null, api.lastVista)
+        assertEquals(listOf(2), viewModel.trabajos.value.map { it.id })
+
+        queue.enqueue(
+            CierrePendienteEntity(
+                clientEventId = "evt-1",
+                trabajoId = 1,
+                cerradoEn = "2026-11-28T16:00:00Z",
+                gpsLat = -36.82,
+                gpsLng = -73.04,
+                indiceConsumo = "01234",
+                indiceOcrSugerido = "01234",
+                corregidoPorTrabajador = false,
+                medidorDetectado = "M-1",
+                hayDiscrepanciaMedidor = false,
+                accion = "LECTURA EFECTIVA",
+                resultado = "COMPLETADO",
+                numeroSello = null,
+                fotoLocalPath = "/tmp/1.jpg"
+            )
+        )
+
+        assertEquals(listOf(1, 2), viewModel.trabajos.value.map { it.id })
+        assertEquals("COMPLETADO", viewModel.trabajos.value.first { it.id == 1 }.resultado)
     }
 }

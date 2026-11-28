@@ -23,10 +23,18 @@ data class Trabajo(
     @SerializedName("es_mi_ruta") val esMiRuta: Boolean? = null
 )
 
+data class ConteosTrabajos(
+    @SerializedName("PENDIENTES") val pendientes: Int = 0,
+    @SerializedName("CORTE") val corte: Int = 0,
+    @SerializedName("REPOSICION") val reposicion: Int = 0,
+    @SerializedName("FALLIDAS") val fallidas: Int = 0
+)
+
 data class TrabajosResponse(
     @SerializedName("success") val success: Boolean,
     @SerializedName("data") val data: List<Trabajo>,
-    @SerializedName("total") val total: Int?
+    @SerializedName("total") val total: Int?,
+    @SerializedName("conteos") val conteos: ConteosTrabajos? = null
 )
 
 data class HealthResponse(

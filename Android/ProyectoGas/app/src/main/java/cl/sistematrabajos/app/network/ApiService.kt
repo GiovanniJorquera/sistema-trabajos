@@ -29,7 +29,9 @@ interface ApiService {
     @GET("api/trabajos")
     suspend fun getTrabajos(
         @Query("tipo") tipo: String? = null,
-        @Query("estado") estado: String? = null
+        @Query("vista") vista: String? = null,
+        @Query("limit") limit: Int? = null,
+        @Query("offset") offset: Int? = null
     ): Response<TrabajosResponse>
 
     @Multipart

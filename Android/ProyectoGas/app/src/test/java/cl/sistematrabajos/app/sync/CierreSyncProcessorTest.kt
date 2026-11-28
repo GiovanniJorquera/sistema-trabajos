@@ -59,7 +59,12 @@ class CierreSyncProcessorTest {
         override suspend fun login(request: LoginRequest): Response<LoginResponse> =
             Response.success(LoginResponse(false, null, null, null))
 
-        override suspend fun getTrabajos(tipo: String?, estado: String?): Response<TrabajosResponse> =
+        override suspend fun getTrabajos(
+            tipo: String?,
+            vista: String?,
+            limit: Int?,
+            offset: Int?
+        ): Response<TrabajosResponse> =
             Response.success(TrabajosResponse(true, emptyList(), 0))
 
         override suspend fun enviarCierre(
@@ -134,6 +139,7 @@ class CierreSyncProcessorTest {
         assertEquals(77, capturedTrabajoId)
         assertTrue(capturedPayload.contains("\"client_event_id\":\"evt-ok-1\""))
         assertTrue(capturedPayload.contains("\"cerrado_en\":\"2026-11-28T13:45:12Z\""))
+        assertTrue(capturedPayload.contains("\"corregido_por_trabajador\":true"))
         assertTrue(queue.getByClientEventId("evt-ok-1")?.synced == true)
         assertTrue(queue.getPendingSync().isEmpty())
         assertFalse(tempPhoto.exists())
@@ -185,6 +191,45 @@ class CierreSyncProcessorTest {
             assertTrue(tempPhoto.exists())
         } finally {
             tempPhoto.delete()
+        }
+    }
+
+    @Test
+    fun `si un cierre falla con 400 no bloquea el envio de los cierres posteriores en cola`() = runTest {
+        val fotoBad = createTempPhoto()
+        val fotoGood = createTempPhoto()
+        try {
+            val cierreBad = crearCierrePendiente(
+                clientEventId = "evt-bad-1",
+                trabajoId = 10,
+                fotoPath = fotoBad.absolutePath
+            )
+            val cierreGood = crearCierrePendiente(
+                clientEventId = "evt-good-2",
+                trabajoId = 20,
+                fotoPath = fotoGood.absolutePath
+            )
+            val queue = FakeQueueStore(listOf(cierreBad, cierreGood))
+            val api = FakeSyncApiService { trabajoId, _, _ ->
+                if (trabajoId == 10) {
+                    Response.error(400, "{\"success\":false}".toResponseBody("application/json".toMediaType()))
+                } else {
+                    Response.success(CierreResponse(success = true, trabajoId = trabajoId))
+                }
+            }
+
+            val processor = CierreSyncProcessor(queue, api)
+            val outcome = processor.syncPending()
+
+            assertEquals(SyncOutcome.FAILURE, outcome)
+            assertFalse(queue.getByClientEventId("evt-bad-1")?.synced ?: true)
+            assertTrue(queue.getByClientEventId("evt-good-2")?.synced == true)
+            assertTrue(fotoBad.exists())
+            assertFalse(fotoGood.exists())
+            assertEquals(listOf("evt-bad-1"), queue.getPendingSync().map { it.clientEventId })
+        } finally {
+            fotoBad.delete()
+            fotoGood.delete()
         }
     }
 }

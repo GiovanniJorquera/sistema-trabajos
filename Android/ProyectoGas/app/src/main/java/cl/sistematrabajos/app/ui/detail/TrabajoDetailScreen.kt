@@ -2,7 +2,7 @@ package cl.sistematrabajos.app.ui.detail
 
 import android.Manifest
 import android.content.pm.PackageManager
-import android.graphics.BitmapFactory
+import android.graphics.Bitmap
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.Image
@@ -14,6 +14,7 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
@@ -21,6 +22,9 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
+import cl.sistematrabajos.app.media.ImageDecodeHelper
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -36,12 +40,6 @@ fun TrabajoDetailScreen(
     val formState by viewModel.formState.collectAsState()
     val acciones by viewModel.accionesDisponibles.collectAsState()
     val cierreConfirmado by viewModel.cierreConfirmado.collectAsState()
-
-    LaunchedEffect(cierreConfirmado) {
-        if (cierreConfirmado != null) {
-            onNavigateBack()
-        }
-    }
 
     var showCamera by remember { mutableStateOf(false) }
     var permissionError by remember { mutableStateOf<String?>(null) }
@@ -86,6 +84,8 @@ fun TrabajoDetailScreen(
             modifier = Modifier
                 .fillMaxSize()
                 .padding(innerPadding)
+                .consumeWindowInsets(innerPadding)
+                .imePadding()
                 .padding(16.dp)
         ) {
             if (isLoading) {
@@ -151,10 +151,14 @@ fun TrabajoDetailScreen(
 
                             val fotoPath = formState.fotoPath
                             if (!fotoPath.isNullOrBlank()) {
-                                val bitmap = remember(fotoPath) { BitmapFactory.decodeFile(fotoPath) }
+                                val bitmap by produceState<Bitmap?>(initialValue = null, fotoPath) {
+                                    value = withContext(Dispatchers.IO) {
+                                        ImageDecodeHelper.decodeSampledRotatedBitmap(fotoPath, 720)
+                                    }
+                                }
                                 if (bitmap != null) {
                                     Image(
-                                        bitmap = bitmap.asImageBitmap(),
+                                        bitmap = bitmap!!.asImageBitmap(),
                                         contentDescription = "Foto evidencia del medidor",
                                         modifier = Modifier
                                             .fillMaxWidth()
@@ -299,7 +303,7 @@ fun TrabajoDetailScreen(
                                     label = { Text("Acción ejecutada") },
                                     trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = expanded) },
                                     modifier = Modifier
-                                        .menuAnchor()
+                                        .menuAnchor(ExposedDropdownMenuAnchorType.PrimaryNotEditable)
                                         .fillMaxWidth()
                                 )
                                 ExposedDropdownMenu(
@@ -348,28 +352,71 @@ fun TrabajoDetailScreen(
                     }
 
                     if (cierreConfirmado != null) {
-                        Card(
-                            modifier = Modifier.fillMaxWidth(),
-                            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primaryContainer)
-                        ) {
-                            Column(modifier = Modifier.padding(12.dp)) {
+                        val cierre = cierreConfirmado!!
+                        val esCompletado = cierre.resultado.equals("COMPLETADO", ignoreCase = true)
+                        AlertDialog(
+                            onDismissRequest = onNavigateBack,
+                            title = {
                                 Text(
-                                    text = "Cierre encolado (${cierreConfirmado!!.accion} → ${cierreConfirmado!!.resultado})",
-                                    fontWeight = FontWeight.Bold,
-                                    color = MaterialTheme.colorScheme.onPrimaryContainer
+                                    text = if (esCompletado) "Trabajo finalizado" else "Cierre registrado",
+                                    fontWeight = FontWeight.Bold
                                 )
-                                Text(
-                                    text = "GPS: ${cierreConfirmado!!.gpsLat}, ${cierreConfirmado!!.gpsLng} | Hora: ${cierreConfirmado!!.cerradoEn}",
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.onPrimaryContainer
-                                )
+                            },
+                            text = {
+                                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    Text(
+                                        text = "El Aviso #${t.aviso} fue cerrado correctamente."
+                                    )
+                                    Surface(
+                                        color = if (esCompletado) Color(0xFFDCFCE7) else MaterialTheme.colorScheme.errorContainer,
+                                        shape = MaterialTheme.shapes.small,
+                                        modifier = Modifier.fillMaxWidth()
+                                    ) {
+                                        Column(
+                                            modifier = Modifier.padding(10.dp),
+                                            verticalArrangement = Arrangement.spacedBy(2.dp)
+                                        ) {
+                                            Text(
+                                                text = "${cierre.accion} (${cierre.resultado})",
+                                                fontWeight = FontWeight.SemiBold,
+                                                color = if (esCompletado) Color(0xFF14532D) else MaterialTheme.colorScheme.onErrorContainer,
+                                                style = MaterialTheme.typography.bodyMedium
+                                            )
+                                            if (!cierre.indiceConsumo.isNullOrBlank()) {
+                                                Text(
+                                                    text = "Lectura: ${cierre.indiceConsumo}",
+                                                    color = if (esCompletado) Color(0xFF166534) else MaterialTheme.colorScheme.onErrorContainer,
+                                                    style = MaterialTheme.typography.bodySmall
+                                                )
+                                            }
+                                            Text(
+                                                text = "GPS: ${"%.5f".format(cierre.gpsLat)}, ${"%.5f".format(cierre.gpsLng)}",
+                                                color = if (esCompletado) Color(0xFF166534) else MaterialTheme.colorScheme.onErrorContainer,
+                                                style = MaterialTheme.typography.bodySmall
+                                            )
+                                        }
+                                    }
+                                    Text(
+                                        text = if (esCompletado) {
+                                            "Ya aparece en la pestaña Realizados."
+                                        } else {
+                                            "Puedes revisarlo en la pestaña Fallidas."
+                                        },
+                                        style = MaterialTheme.typography.bodySmall
+                                    )
+                                }
+                            },
+                            confirmButton = {
+                                Button(onClick = onNavigateBack) {
+                                    Text("Aceptar")
+                                }
                             }
-                        }
+                        )
                     }
 
                     Button(
                         onClick = { viewModel.confirmarCierre() },
-                        enabled = !isSubmitting,
+                        enabled = !isSubmitting && cierreConfirmado == null,
                         modifier = Modifier.fillMaxWidth()
                     ) {
                         Text(if (isSubmitting) "Capturando GPS y encolando..." else "Cerrar Trabajo y Confirmar")

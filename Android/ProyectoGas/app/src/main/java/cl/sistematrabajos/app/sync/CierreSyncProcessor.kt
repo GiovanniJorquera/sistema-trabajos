@@ -26,13 +26,22 @@ class CierreSyncProcessor(
         val pendientes = queueStore.getPendingSync()
         if (pendientes.isEmpty()) return SyncOutcome.SUCCESS
 
+        var hasRetry = false
+        var hasFailure = false
+
         for (item in pendientes) {
-            val outcome = syncSingle(item)
-            if (outcome != SyncOutcome.SUCCESS) {
-                return outcome
+            when (syncSingle(item)) {
+                SyncOutcome.SUCCESS -> Unit
+                SyncOutcome.RETRY -> hasRetry = true
+                SyncOutcome.FAILURE -> hasFailure = true
             }
         }
-        return SyncOutcome.SUCCESS
+
+        return when {
+            hasRetry -> SyncOutcome.RETRY
+            hasFailure -> SyncOutcome.FAILURE
+            else -> SyncOutcome.SUCCESS
+        }
     }
 
     private suspend fun syncSingle(item: CierrePendienteEntity): SyncOutcome {
@@ -78,6 +87,7 @@ class CierreSyncProcessor(
                 addProperty("gps_lng", item.gpsLng)
                 addProperty("accion", item.accion)
                 addProperty("resultado", item.resultado)
+                addProperty("corregido_por_trabajador", item.corregidoPorTrabajador)
                 if (!item.indiceConsumo.isNullOrBlank()) {
                     addProperty("indice_consumo", item.indiceConsumo)
                 }

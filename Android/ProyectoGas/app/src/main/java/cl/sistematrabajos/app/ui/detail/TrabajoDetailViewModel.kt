@@ -126,26 +126,26 @@ class TrabajoDetailViewModel(
     fun cargarDetalle() {
         viewModelScope.launch {
             _isLoading.value = true
-            when (val result = trabajosRepository.getTrabajos()) {
+            _errorMessage.value = null
+            when (val result = trabajosRepository.getTrabajoById(trabajoId)) {
                 is NetworkResult.Success -> {
-                    val encontrado = result.data.find { it.id == trabajoId }
-                    if (encontrado != null) {
-                        _trabajo.value = encontrado
-                        val acciones = AccionesCatalogo.accionesParaTipo(encontrado.tipo)
-                        _accionesDisponibles.value = acciones
-                        _formState.update { current ->
-                            current.copy(
-                                accionSeleccionada = current.accionSeleccionada.ifBlank {
-                                    acciones.firstOrNull()?.label ?: ""
-                                }
-                            )
-                        }
-                    } else {
-                        _errorMessage.value = "No se encontró el trabajo solicitado"
+                    val encontrado = result.data
+                    _trabajo.value = encontrado
+                    val acciones = AccionesCatalogo.accionesParaTipo(encontrado.tipo)
+                    _accionesDisponibles.value = acciones
+                    _formState.update { current ->
+                        current.copy(
+                            accionSeleccionada = current.accionSeleccionada.ifBlank {
+                                acciones.firstOrNull()?.label ?: ""
+                            }
+                        )
                     }
                 }
                 is NetworkResult.Error -> {
                     _errorMessage.value = result.message
+                }
+                is NetworkResult.NetworkError -> {
+                    _errorMessage.value = "Sin conexión para cargar el detalle del trabajo"
                 }
                 else -> {
                     _errorMessage.value = "Error al cargar detalle"
@@ -317,6 +317,11 @@ class TrabajoDetailViewModel(
                 )
 
                 cierreQueueStore.enqueue(entity)
+                trabajosRepository.marcarCerradoLocalmente(
+                    trabajoId = currentTrabajo.id,
+                    accion = accionObj.label,
+                    resultado = accionObj.resultado
+                )
                 syncScheduler.scheduleSync()
 
                 _cierreConfirmado.value = CierreBorrador(
