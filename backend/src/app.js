@@ -9,11 +9,13 @@ const trabajoRoutes = require("./routes/trabajo.routes");
 const evidenciaRoutes = require("./routes/evidencia.routes");
 const alertasRoutes = require("./routes/alertas.routes");
 
+const administracionRoutes = require("./routes/administracion.routes");
+
 const app = express();
 
 app.use(cors({
     origin: "*",
-    methods: ["GET", "POST", "PUT", "DELETE", "OPTIONS"],
+    methods: ["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
     allowedHeaders: ["Content-Type", "Authorization"]
 }));
 app.use(express.json({ limit: "100mb" }));
@@ -26,5 +28,6 @@ app.use("/api/auth", authRoutes);
 app.use("/api/trabajos", trabajoRoutes);
 app.use("/api/evidencias", evidenciaRoutes);
 app.use("/api/alertas", alertasRoutes);
+app.use("/api", administracionRoutes);
 
 module.exports = app;
