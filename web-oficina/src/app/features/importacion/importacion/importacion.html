@@ -1,64 +1,81 @@
-<nav class="topbar">
-	<div class="brand">Sistema de Trabajos</div>
-	<div class="actions">
-		<button type="button" class="btn btn-outline-light btn-sm" (click)="volverATrabajos()">Volver a trabajos</button>
-		<button type="button" class="btn btn-outline-warning btn-sm" (click)="cerrarSesion()">Cerrar sesión</button>
-	</div>
-</nav>
+<app-oficina-layout [usuario]="(sesion$ | async)?.nombre_usuario" [rol]="(sesion$ | async)?.rol"
+  [mostrarConexion]="true" [apiDisponible]="apiDisponible" (salir)="cerrarSesion()">
+  <main class="importacion">
+    <header class="encabezado">
+      <div class="eyebrow">GESTIÓN DE SERVICIOS EN TERRENO</div>
+      <h1>Importar planillas</h1>
+      <p>Valida o incorpora trabajos de terreno desde una planilla Excel.</p>
+    </header>
 
-<main class="workspace">
-	<section class="import-card">
-		<p class="eyebrow">ADMINISTRACIÓN</p>
-		<h1>Importar trabajos desde Excel</h1>
-		<p class="intro">Carga órdenes en formato .xlsx o .xls y guárdalas en el sistema.</p>
+    <div class="import-grid">
+      <section class="panel" aria-labelledby="cargaTitulo" [attr.aria-busy]="cargando">
+        <div class="panel-head">
+          <div><h2 id="cargaTitulo">Cargar planilla</h2><p>Elige el Tipo de Trabajo que corresponde al archivo.</p></div>
+          <label class="tipo" for="tipo">Tipo de Trabajo
+            <select id="tipo" [(ngModel)]="tipoSeleccionado" (ngModelChange)="restablecerResultado()" [disabled]="cargando">
+              <option value="CORTE">Corte</option>
+              <option value="REPOSICION">Reposición</option>
+              <option value="LECTURA">Lectura</option>
+            </select>
+          </label>
+        </div>
 
-		<div *ngIf="mensajeError" class="alert alert-danger import-notification" role="alert" aria-live="assertive">
-			{{ mensajeError }}
-		</div>
-		<div *ngIf="mensajeExito" class="alert import-notification" [class.alert-success]="!importacionParcial" [class.alert-warning]="importacionParcial" role="status" aria-live="polite">
-			{{ mensajeExito }}
-		</div>
+        <div class="zona" [class.arrastrando]="arrastrando" (dragover)="sobreZona($event)" (dragleave)="arrastrando = false" (drop)="soltar($event)">
+          <span class="icono" aria-hidden="true">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><path stroke-linecap="round" stroke-linejoin="round" d="M12 15V4m-4 4 4-4 4 4M5 14v5a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-5"/></svg>
+          </span>
+          <strong>Arrastra y suelta tu planilla Excel</strong>
+          <span class="requisitos" id="requisitosArchivo">.xlsx o .xls · Hasta 100 MiB</span>
+          <input #selector id="archivo" class="visually-hidden" type="file" accept=".xlsx,.xls" tabindex="-1"
+            aria-label="Archivo Excel" (change)="onArchivoSeleccionado($event)" [disabled]="cargando">
+          <button class="accion" type="button" (click)="selector.click()" [disabled]="cargando" aria-describedby="requisitosArchivo">
+            {{ archivoSeleccionado ? 'Reemplazar archivo' : 'Seleccionar archivo' }}
+          </button>
+        </div>
 
-		<div class="form-grid">
-			<div>
-				<label for="tipo">Tipo de trabajo</label>
-				<select id="tipo" class="form-select" [(ngModel)]="tipoSeleccionado" [disabled]="cargando">
-					<option value="CORTE">Corte</option>
-					<option value="REPOSICION">Reposición</option>
-					<option value="LECTURA">Lectura</option>
-				</select>
-			</div>
-			<div>
-				<label for="archivo">Archivo Excel</label>
-				<input id="archivo" type="file" class="form-control" accept=".xlsx,.xls" (change)="onArchivoSeleccionado($event)" [disabled]="cargando">
-			</div>
-		</div>
+        <div class="archivo" *ngIf="archivoSeleccionado">
+          <div><strong>{{ archivoSeleccionado.name }}</strong><small>{{ tamanoArchivo }} · Formato y tamaño admitidos</small></div>
+          <button class="accion" type="button" (click)="retirarArchivo()" [disabled]="cargando">Retirar</button>
+        </div>
 
-		<p *ngIf="archivoSeleccionado" class="selected-file">Archivo seleccionado: <strong>{{ archivoSeleccionado.name }}</strong></p>
+        <div class="acciones">
+          <button class="accion" type="button" [disabled]="!archivoSeleccionado || cargando" (click)="subirArchivo(true)">Validar sin guardar</button>
+          <button class="accion primaria" type="button" [disabled]="!archivoSeleccionado || cargando" (click)="subirArchivo()">Importar trabajos</button>
+        </div>
+        <div class="progreso" *ngIf="cargando" role="status"><span aria-hidden="true"></span>{{ validacion ? 'Validando planilla…' : 'Importando trabajos…' }}</div>
+        <p *ngIf="mensajeError" class="aviso error" role="alert">{{ mensajeError }}</p>
+        <p *ngIf="mensajeExito" class="aviso" [class.alert-success]="!importacionParcial" [class.alert-warning]="importacionParcial" role="status">{{ mensajeExito }}</p>
+      </section>
 
-		<button type="button" class="btn btn-primary upload-button" [disabled]="!archivoSeleccionado || cargando" (click)="subirArchivo()">
-			<span *ngIf="cargando" class="spinner-border spinner-border-sm me-2"></span>
-			{{ cargando ? 'Importando trabajos...' : 'Importar trabajos' }}
-		</button>
+      <aside class="panel ayuda" aria-labelledby="ayudaTitulo">
+        <h2 id="ayudaTitulo">Antes de importar</h2>
+        <dl>
+          <dt>Formatos y estructura</dt>
+          <dd>Excel .xlsx o .xls. La primera hoja debe tener los encabezados del Tipo de Trabajo elegido.</dd>
+          <dt>Corte y Reposición</dt>
+          <dd>La planilla debe incluir columnas de Aviso, Acción y Cuadrilla.</dd>
+          <dt>Lectura</dt>
+          <dd>La planilla debe incluir Id Servicio o Cuenta Contrato. Clave Obs. se conserva como observación si está presente.</dd>
+          <dt>Cierres Android</dt>
+          <dd>Se protegen los datos del Cierre. Los conflictos de Resultado o Cuadrilla se revisan en Alertas.</dd>
+          <dt>Filas rechazadas</dt>
+          <dd>Las filas con errores no se guardan. Si algunas son válidas, la importación puede ser parcial.</dd>
+        </dl>
+      </aside>
 
-		<div *ngIf="resumenImportacion" class="summary">
-			<h2>Resumen del procesamiento</h2>
-			<div class="summary-grid" *ngIf="tipoImportado === 'LECTURA'; else resumenTrabajos">
-				<span>Total filas <strong>{{ resumenImportacion.total_filas }}</strong></span>
-				<span>Procesados <strong>{{ resumenImportacion.procesados }}</strong></span>
-				<span>Válidos <strong>{{ resumenImportacion.registros_validos ?? resumenImportacion.procesados }}</strong></span>
-				<span>Errores <strong>{{ resumenImportacion.registros_error ?? resumenImportacion.errores }}</strong></span>
-			</div>
-			<ng-template #resumenTrabajos>
-			<div class="summary-grid">
-				<span>Total <strong>{{ resumenImportacion.total }}</strong></span>
-				<span>Válidos <strong>{{ resumenImportacion.registros_validos ?? (resumenImportacion.total - resumenImportacion.con_errores) }}</strong></span>
-				<span>Completados <strong>{{ resumenImportacion.completados }}</strong></span>
-				<span>Fallidos <strong>{{ resumenImportacion.fallidos }}</strong></span>
-				<span>Pendientes <strong>{{ resumenImportacion.pendientes }}</strong></span>
-				<span>Con errores <strong>{{ resumenImportacion.registros_error ?? resumenImportacion.con_errores }}</strong></span>
-			</div>
-			</ng-template>
-		</div>
-	</section>
-</main>
+      <section class="panel resultados" *ngIf="resultado && metricas.length" aria-labelledby="resumenTitulo">
+        <div class="panel-head">
+          <div><h2 id="resumenTitulo">{{ validacion ? 'Resultado de validación' : 'Resumen de importación' }}</h2>
+            <p>{{ resultado.archivo }} · {{ resultado.tipo }}</p></div>
+          <span *ngIf="resultado.id" class="folio">Importación #{{ resultado.id }}</span>
+        </div>
+        <dl class="metricas">
+          <div *ngFor="let item of metricas"><dt>{{ item.etiqueta }}</dt><dd>{{ item.valor | number }}</dd></div>
+        </dl>
+        <p *ngIf="!validacion && resumenImportacion?.protegidos" class="nota-metricas">
+          Las filas con Cierres Android protegidos pueden estar incluidas en Actualizados.
+        </p>
+      </section>
+    </div>
+  </main>
+</app-oficina-layout>

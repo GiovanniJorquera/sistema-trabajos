@@ -33,7 +33,7 @@
 
     <!-- Acciones Derechas: Estado de Conexión & Perfil de Usuario -->
     <div class="window-right-actions">
-      <div class="live-sync-pill" *ngIf="mostrarBusqueda()" role="status" [class.sin-conexion]="estado() !== 'Conectado'">
+      <div class="live-sync-pill" *ngIf="mostrarBusqueda() || mostrarConexion()" aria-live="polite" [class.sin-conexion]="estado() !== 'Conectado'">
         <span class="pulse-green-dot"></span>
         <span>{{ estado() }}</span>
       </div>

@@ -14,6 +14,7 @@ export class OficinaLayout {
   readonly usuario = input<string>();
   readonly rol = input<string>();
   readonly mostrarBusqueda = input(false);
+  readonly mostrarConexion = input(false);
   readonly busqueda = input('');
   readonly apiDisponible = input<boolean | null>(null);
   readonly filtros = input<FiltroOficina[]>([]);

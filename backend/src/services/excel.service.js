@@ -1,6 +1,8 @@
 
 const XLSX = require("xlsx");
 
+class PlanillaInvalida extends Error {}
+
 function leerLibro(origen) {
     if (typeof origen === "string") {
         return XLSX.readFile(origen, { cellDates: true });
@@ -209,7 +211,7 @@ function procesarExcelLecturas(origen, tipo) {
     const nombreHoja = libro.SheetNames[0];
 
     if (!nombreHoja) {
-        throw new Error("El Excel no contiene hojas");
+        throw new PlanillaInvalida("El Excel no contiene hojas");
     }
 
     const filas = XLSX.utils.sheet_to_json(libro.Sheets[nombreHoja], {
@@ -218,7 +220,7 @@ function procesarExcelLecturas(origen, tipo) {
     });
 
     if (filas.length === 0) {
-        throw new Error("La primera hoja no contiene registros");
+        throw new PlanillaInvalida("La primera hoja no contiene registros");
     }
 
     const encabezados = Object.keys(filas[0]);
@@ -252,7 +254,7 @@ function procesarExcelLecturas(origen, tipo) {
     };
 
     if (!columnas.servicio) {
-        throw new Error(
+        throw new PlanillaInvalida(
             "El archivo no es compatible con LECTURA: falta la columna 'Id Servicio' o 'Cuenta Contrato'."
         );
     }
@@ -342,7 +344,7 @@ function procesarExcel(origen, tipo = "LECTURA") {
     }
 
     if (!["CORTE", "REPOSICION"].includes(tipo)) {
-        throw new Error("El tipo debe ser CORTE o REPOSICION");
+        throw new PlanillaInvalida("El tipo debe ser CORTE o REPOSICION");
     }
 
     const libro = leerLibro(origen);
@@ -350,7 +352,7 @@ function procesarExcel(origen, tipo = "LECTURA") {
     const nombreHoja = libro.SheetNames[0];
 
     if (!nombreHoja) {
-        throw new Error("El Excel no contiene hojas");
+        throw new PlanillaInvalida("El Excel no contiene hojas");
     }
 
     const hoja = libro.Sheets[nombreHoja];
@@ -361,7 +363,7 @@ function procesarExcel(origen, tipo = "LECTURA") {
     });
 
     if (filas.length === 0) {
-        throw new Error("La primera hoja no contiene registros");
+        throw new PlanillaInvalida("La primera hoja no contiene registros");
     }
 
     const encabezados = Object.keys(filas[0]);
@@ -379,7 +381,7 @@ function procesarExcel(origen, tipo = "LECTURA") {
     );
 
     if (faltantes.length > 0) {
-        throw new Error(
+        throw new PlanillaInvalida(
             `El archivo no es compatible con ${tipo}: faltan las columnas obligatorias ${faltantes.join(", ")}.`
         );
     }
@@ -401,7 +403,7 @@ function procesarExcel(origen, tipo = "LECTURA") {
             accion => accionesAlternativas.has(accion) && !accionesTipo.has(accion)
         )
     ) {
-        throw new Error(
+        throw new PlanillaInvalida(
             `El archivo parece corresponder a ${tipoAlternativo}, pero se seleccionó ${tipo}.`
         );
     }
@@ -489,6 +491,7 @@ function procesarExcel(origen, tipo = "LECTURA") {
 }
 
 module.exports = {
+    PlanillaInvalida,
     procesarExcel,
     normalizarTexto
 };

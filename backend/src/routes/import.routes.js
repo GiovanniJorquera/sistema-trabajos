@@ -6,7 +6,7 @@ const path = require("path");
 const crypto = require("crypto");
 const fs = require("fs/promises");
 const pool = require("../config/database");
-const { procesarExcel, normalizarTexto } = require("../services/excel.service");
+const { procesarExcel, normalizarTexto, PlanillaInvalida } = require("../services/excel.service");
 
 const ESTADOS_PLATAFORMA_INTERMEDIOS = new Set([
     "EN RUTA",
@@ -81,9 +81,13 @@ const upload = multer({
         }
     }),
     limits: {
-        fileSize: 100 * 1024 * 1024
+        fileSize: 100 * 1024 * 1024,
+        files: 1,
+        fields: 1,
+        fieldSize: 100,
+        parts: 3
     },
-    fileFilter: (req, file, callback) => {
+    fileFilter: (_req, file, callback) => {
         const nombre = file.originalname.toLowerCase();
 
         const valido =
@@ -100,49 +104,70 @@ const upload = multer({
     }
 });
 
-router.post(
-    "/preview",
-    verificarToken,
-    permitirRoles("ADMIN"),
-    (req, res, next) => {
-        upload.single("archivo")(req, res, error => {
-            if (error) {
-                return res.status(400).json({
-                    success: false,
-                    message: error.message
-                });
-            }
+function cargarArchivo(req, res, next) {
+    upload.single("archivo")(req, res, error => {
+        if (error) return res.status(400).json({ success: false, message: error.message });
+        next();
+    });
+}
 
-            next();
+function leerPlanilla(req, res) {
+    if (!req.file) {
+        res.status(400).json({ success: false, message: "Debes seleccionar un archivo Excel" });
+        return null;
+    }
+    const tipo = String(req.body.tipo || "LECTURA").trim().toUpperCase() || "LECTURA";
+    if (!["CORTE", "REPOSICION", "LECTURA"].includes(tipo)) {
+        res.status(400).json({ success: false, message: "Tipo de Trabajo no válido" });
+        return null;
+    }
+    try {
+        return { tipo, resultado: procesarExcel(req.file.path, tipo) };
+    } catch (error) {
+        const message = error instanceof PlanillaInvalida ? error.message : "No se pudo leer la planilla Excel.";
+        res.status(400).json({ success: false, message });
+        return null;
+    }
+}
+
+async function limpiarArchivo(filePath) {
+    if (!filePath) return;
+    try {
+        await fs.unlink(filePath);
+    } catch (error) {
+        if (error.code !== "ENOENT") console.error("Error al retirar planilla temporal", error.code);
+    }
+}
+
+router.post("/validar", verificarToken, permitirRoles("ADMIN"), cargarArchivo, async (req, res) => {
+    try {
+        const planilla = leerPlanilla(req, res);
+        if (!planilla) return;
+        const { tipo, resultado } = planilla;
+        const total = resultado.registros.length;
+        const rechazados = resultado.registros.filter(registro => registro.errores.length > 0).length;
+        const resumen = { total, registros_validos: total - rechazados, registros_error: rechazados };
+        if (tipo === "LECTURA") {
+            resumen.observaciones = resultado.registros.filter(registro => !registro.errores.length && registro.observacion).length;
+        }
+        res.status(rechazados === total ? 422 : 200).json({
+            success: rechazados < total,
+            archivo: req.file.originalname,
+            tipo,
+            resumen,
+            message: rechazados === total ? "La planilla no contiene filas válidas." : "Validación de formato y filas completada."
         });
-    },
-    async (req, res) => {
+    } finally {
+        await limpiarArchivo(req.file?.path);
+    }
+});
+
+router.post("/preview", verificarToken, permitirRoles("ADMIN"), cargarArchivo, async (req, res) => {
         let connection;
-        let filePath;
-
         try {
-            if (!req.file) {
-                return res.status(400).json({
-                    success: false,
-                    message: "Debes seleccionar un archivo Excel"
-                });
-            }
-
-            filePath = req.file.path;
-
-            const tipo = String(req.body.tipo || "LECTURA")
-                .trim()
-                .toUpperCase() || "LECTURA";
-
-            let resultado;
-            try {
-                resultado = procesarExcel(filePath, tipo);
-            } catch (error) {
-                return res.status(400).json({
-                    success: false,
-                    message: error.message
-                });
-            }
+            const planilla = leerPlanilla(req, res);
+            if (!planilla) return;
+            const { tipo, resultado } = planilla;
 
             connection = await pool.getConnection();
             await connection.beginTransaction();
@@ -162,6 +187,8 @@ router.post(
             let registrosValidos = 0;
             let registrosError = 0;
             let actualizados = 0;
+            let protegidos = 0;
+            let observaciones = 0;
 
             for (const registro of resultado.registros) {
                 if (registro.errores.length > 0) {
@@ -228,11 +255,12 @@ router.post(
                             resultado, origen_cierre
                      FROM trabajos
                      WHERE tipo = ? AND aviso = ?
-                     LIMIT 1`,
+                     LIMIT 1 FOR UPDATE`,
                     [registro.tipo, registro.aviso]
                 );
 
                 const existente = existentes[0] || null;
+                if (existente?.origen_cierre === "ANDROID") protegidos += 1;
 
                 await registrarAlertasSiConflictoAndroid(connection, {
                     existente,
@@ -295,6 +323,7 @@ router.post(
                     actualizados += 1;
                 }
                 registrosValidos += 1;
+                if (registro.observacion) observaciones += 1;
             }
 
             const estadoImportacion = registrosValidos > 0
@@ -313,6 +342,8 @@ router.post(
                 total: resultado.registros.length,
                 insertados: registrosValidos - actualizados,
                 actualizados,
+                protegidos,
+                ...(tipo === "LECTURA" && { observaciones }),
                 omitidos: registrosError,
                 registros_validos: registrosValidos,
                 registros_error: registrosError,
@@ -341,24 +372,16 @@ router.post(
             });
         } catch (error) {
             if (connection) {
-                await connection.rollback();
+                await connection.rollback().catch(() => {});
             }
 
-            console.error("Error al importar Excel:", error);
+            console.error("Error al importar Excel", error.code);
             res.status(500).json({
                 success: false,
                 message: "No se pudo guardar el archivo. Intenta nuevamente o contacta al administrador."
             });
         } finally {
-            if (filePath) {
-                try {
-                    await fs.unlink(filePath);
-                } catch (error) {
-                    if (error.code !== "ENOENT") {
-                        console.error("Error al eliminar archivo temporal:", error);
-                    }
-                }
-            }
+            await limpiarArchivo(req.file?.path);
 
             if (connection) {
                 connection.release();

@@ -1,6 +1,6 @@
 import { ComponentFixture, TestBed } from '@angular/core/testing';
-import { Router } from '@angular/router';
-import { Observable, of, throwError } from 'rxjs';
+import { provideRouter } from '@angular/router';
+import { Observable, Subject, of, throwError } from 'rxjs';
 import { AuthService } from '../../../core/services/auth';
 import { ImportacionService } from '../../../core/services/importacion';
 import { ImportacionComponent } from './importacion';
@@ -9,8 +9,12 @@ describe('ImportacionComponent', () => {
   let component: ImportacionComponent;
   let fixture: ComponentFixture<ImportacionComponent>;
   let respuestaImportacion: Observable<any>;
+  let llamadas: number;
+  let validaciones: number;
 
   beforeEach(async () => {
+    llamadas = 0;
+    validaciones = 0;
     respuestaImportacion = of({
       success: true,
       resumen: {
@@ -22,12 +26,16 @@ describe('ImportacionComponent', () => {
     await TestBed.configureTestingModule({
       imports: [ImportacionComponent],
       providers: [
+        provideRouter([]),
         {
           provide: ImportacionService,
-          useValue: { subirExcel: () => respuestaImportacion }
+          useValue: {
+            comprobarConexion: () => of({ success: true }),
+            subirExcel: () => { llamadas++; return respuestaImportacion; },
+            validarExcel: () => { validaciones++; return respuestaImportacion; }
+          }
         },
-        { provide: AuthService, useValue: { logout: () => undefined } },
-        { provide: Router, useValue: { navigate: () => Promise.resolve(true) } }
+        { provide: AuthService, useValue: { usuarioActual$: of({ rol: 'ADMIN', nombre_usuario: 'Pruebas' }), logout: () => undefined } }
       ]
     }).compileComponents();
 
@@ -62,5 +70,32 @@ describe('ImportacionComponent', () => {
     const notification = fixture.nativeElement.querySelector('[role="alert"]');
     expect(notification.textContent).toContain('El archivo no es compatible con CORTE.');
     expect(component.cargando).toBe(false);
+  });
+  it('previene envíos repetidos mientras se procesa el archivo', () => {
+    respuestaImportacion = new Subject();
+    component.elegirArchivos([new File(['data'], 'trabajos.xlsx')]);
+    component.subirArchivo();
+    component.subirArchivo();
+    component.retirarArchivo();
+    expect(llamadas).toBe(1);
+    expect(component.archivoSeleccionado?.name).toBe('trabajos.xlsx');
+  });
+
+  it('valida sin guardar y conserva el archivo para importar después', () => {
+    component.elegirArchivos([new File(['data'], 'trabajos.xlsx')]);
+    component.subirArchivo(true);
+    expect(validaciones).toBe(1);
+    expect(llamadas).toBe(0);
+    expect(component.archivoSeleccionado?.name).toBe('trabajos.xlsx');
+    expect(component.mensajeExito).toContain('No se guardaron cambios');
+    expect(component.metricas.map(m => m.etiqueta)).not.toContain('Nuevos');
+  });
+
+  it('rechaza una selección vacía y permite reemplazarla', () => {
+    component.elegirArchivos([new File([], 'vacia.xlsx')]);
+    expect(component.archivoSeleccionado).toBeNull();
+    expect(component.mensajeError).toContain('100 MiB');
+    component.elegirArchivos([new File(['datos'], 'valida.xls')]);
+    expect(component.archivoSeleccionado?.name).toBe('valida.xls');
   });
 });
