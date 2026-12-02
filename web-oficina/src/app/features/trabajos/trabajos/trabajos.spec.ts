@@ -38,6 +38,8 @@ describe('TrabajosComponent', () => {
 
   let trabajoServiceMock: {
     obtenerTrabajos: ReturnType<typeof vi.fn>;
+    obtenerCargaCuadrillas: ReturnType<typeof vi.fn>;
+    obtenerLideresCuadrillas: ReturnType<typeof vi.fn>;
     exportarNovedades: ReturnType<typeof vi.fn>;
   };
   let alertaServiceMock: {
@@ -48,6 +50,8 @@ describe('TrabajosComponent', () => {
 
   beforeEach(async () => {
     trabajoServiceMock = {
+      obtenerCargaCuadrillas: vi.fn().mockReturnValue(of({ data: [] })),
+      obtenerLideresCuadrillas: vi.fn().mockReturnValue(of({ data: [] })),
       obtenerTrabajos: vi.fn().mockReturnValue(
         of({
           success: true,

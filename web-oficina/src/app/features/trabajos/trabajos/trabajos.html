@@ -1,167 +1,95 @@
-<app-oficina-layout [usuario]="usuarioActual?.nombre_usuario" [rol]="usuarioActual?.rol" (salir)="cerrarSesion()">
+<app-oficina-layout [usuario]="usuarioActual?.nombre_usuario" [rol]="usuarioActual?.rol" [mostrarBusqueda]="true"
+  [busqueda]="busqueda" [apiDisponible]="apiDisponible" [filtros]="filtrosSidebar" [vista]="vistaActual"
+  [total]="totalGeneral" [cuadrillas]="cuadrillas" (busquedaChange)="busqueda = $event"
+  (buscar)="buscarGlobal()" (cambiarVista)="cambiarVista($event)" (salir)="cerrarSesion()">
+  <main class="apple-main-canvas">
+    <div class="apple-board-header">
+      <div class="header-titles-block">
+        <div class="eyebrow-category-tag font-mono-sf">GESTIÓN DE SERVICIOS EN TERRENO</div>
+        <h1 class="main-page-title">{{ tituloVista }}</h1>
+        <p class="main-page-subtitle">{{ descripcionVista }}</p>
+      </div>
+      <div class="header-action-cluster" *ngIf="puedeRevisar">
+        <button type="button" class="btn-header-export-cierre font-mono-sf" [disabled]="exportando" (click)="exportarNovedades()">
+          <span aria-hidden="true">▤</span> Novedades (.xlsx)
+        </button>
+        <button type="button" class="btn-header-export-cierre font-mono-sf" [disabled]="exportando" (click)="exportarNovedades(true)"
+          title="Agrupado por fecha efectiva de Cierre">Resumen de Cierres (.xlsx)</button>
+      </div>
+    </div>
 
-<main class="workspace">
-	<div class="heading-row">
-		<div>
-			<p class="eyebrow">OPERACIONES</p>
-			<h1>Gestión de trabajos</h1>
-		</div>
-		<div class="heading-actions">
-			<button
-				type="button"
-				class="btn btn-success btn-sm" *ngIf="puedeRevisar"
-				[disabled]="exportando"
-				(click)="exportarNovedades()">
-				{{ exportando ? 'Exportando...' : 'Exportar Novedades (.xlsx)' }}
-			</button>
-			<button *ngIf="puedeRevisar" type="button" class="btn btn-light btn-sm" title="Agrupado por fecha de Cierre, Resultado y Cuadrilla" [disabled]="exportando" (click)="exportarNovedades(true)">Resumen de Cierres (.xlsx)</button>
-			<span class="result-count" *ngIf="!cargando && vistaActual !== 'ALERTAS'">{{ totalTrabajos }} resultados</span>
-			<span class="result-count" *ngIf="!cargandoAlertas && vistaActual === 'ALERTAS'">{{ alertas.length }} alertas</span>
-		</div>
-	</div>
+    <div *ngIf="mensajeError" class="apple-callout-error" role="alert">{{ mensajeError }}</div>
+    <p *ngIf="mensajeDespacho" class="mensaje-despacho" role="status">{{ mensajeDespacho }}</p>
 
-	<section class="filters" aria-label="Filtros de trabajos">
-		<div class="field" *ngIf="vistaActual !== 'ALERTAS'">
-			<label for="busquedaTrabajos">Buscar trabajos</label>
-			<input id="busquedaTrabajos" type="search" maxlength="120" [(ngModel)]="busqueda" (keydown.enter)="cambiarFiltros()" placeholder="Aviso, cuenta, dirección o cuadrilla">
-		</div>
-		<div class="field" *ngIf="vistaActual === 'ALL'">
-			<label for="resultadoTrabajo">Resultado</label>
-			<select id="resultadoTrabajo" [(ngModel)]="resultado" (ngModelChange)="cambiarFiltros()">
-				<option value="">Todos</option>
-				<option *ngFor="let estado of ['PENDIENTE', 'POR_REVISAR', 'COMPLETADO', 'FALLIDO']">{{ estado }}</option>
-			</select>
-		</div>
-		<div class="field">
-			<label for="fechaDesde">Fecha desde</label>
-			<input id="fechaDesde" type="date" [(ngModel)]="filtros.fecha_desde">
-		</div>
-		<div class="field">
-			<label for="fechaHasta">Fecha hasta</label>
-			<input id="fechaHasta" type="date" [(ngModel)]="filtros.fecha_hasta">
-		</div>
-		<div class="field">
-			<label for="tipoTrabajo">Tipo de Trabajo</label>
-			<select id="tipoTrabajo" [(ngModel)]="filtros.tipo">
-				<option value="">Todos</option>
-				<option value="LECTURA">LECTURA</option>
-				<option value="CORTE">CORTE</option>
-				<option value="REPOSICION">REPOSICION</option>
-			</select>
-		</div>
-		<div class="field" *ngIf="usuarioActual?.rol === 'ADMIN' && vistaActual !== 'ALERTAS'">
-			<label for="cuadrilla">Cuadrilla</label>
-			<input id="cuadrilla" type="text" placeholder="Nombre, ID o código" [(ngModel)]="filtros.cuadrilla_id">
-		</div>
-		<div class="field" *ngIf="vistaActual === 'ALERTAS'">
-			<label for="tipoAlerta">Tipo de alerta</label>
-			<select id="tipoAlerta" [(ngModel)]="filtroTipoAlerta" (ngModelChange)="cargarAlertas()">
-				<option value="">Todas</option>
-				<option value="MEDIDOR_DISCREPANTE">MEDIDOR_DISCREPANTE</option>
-				<option value="MEDIDOR_NUEVO">MEDIDOR_NUEVO</option>
-				<option value="CONFLICTO_RESULTADO">CONFLICTO_RESULTADO</option>
-				<option value="CONFLICTO_CUADRILLA">CONFLICTO_CUADRILLA</option>
-			</select>
-		</div>
-		<div class="field" *ngIf="vistaActual === 'ALERTAS'">
-			<label for="estadoAlerta">Estado alerta</label>
-			<select id="estadoAlerta" [(ngModel)]="filtroEstadoAlerta" (ngModelChange)="cargarAlertas()">
-				<option value="PENDIENTE">PENDIENTE</option>
-				<option value="RESUELTA">RESUELTA</option>
-				<option value="DESCARTADA">DESCARTADA</option>
-				<option value="">Todas</option>
-			</select>
-		</div>
-		<div class="filter-actions">
-			<button type="button" class="btn btn-primary" (click)="cambiarFiltros()">Filtrar</button>
-			<button type="button" class="btn btn-light" (click)="limpiarFiltros()">Limpiar</button>
-		</div>
-	</section>
+    <app-trabajos-kpi [vista]="vistaActual" [conteos]="conteos" [total]="totalGeneral" (cambiar)="cambiarVista($event)" />
 
-	<nav class="tabs metric-tabs" aria-label="Vistas de trabajos">
-		<button
-			type="button"
-			*ngFor="let vista of vistas"
-			[hidden]="vista.clave === 'ALERTAS' && !puedeRevisar"
-			[class.active]="vistaActual === vista.clave"
-			[attr.aria-pressed]="vistaActual === vista.clave"
-			[class]="'tab tab-' + vista.color"
-			(click)="cambiarVista(vista.clave)">
-			<span class="tab-dot" aria-hidden="true"></span>{{ vista.etiqueta }}
-			<span *ngIf="conteos || vista.clave === 'ALERTAS'" class="tab-count">{{ conteoTab(vista.clave) }}</span>
-		</button>
-	</nav>
+    <div class="apple-controls-toolbar">
+      <div class="apple-segmented-cluster" role="group" aria-label="Filtros rápidos">
+        <button *ngFor="let vista of vistas.slice(0, 5)" type="button" class="segment-btn"
+          [class.segment-btn-active]="vistaActual === vista.clave" [attr.aria-pressed]="vistaActual === vista.clave"
+          (click)="cambiarVista(vista.clave)">{{ vista.etiqueta }}</button>
+      </div>
+      <div class="apple-pickers-cluster">
+        <div class="picker-item-cuadrilla" *ngIf="puedeDespachar && vistaActual !== 'ALERTAS'">
+          <input type="text" class="apple-select-input" placeholder="Filtrar cuadrilla..." aria-label="Cuadrilla"
+            [(ngModel)]="filtros.cuadrilla_id" (keydown.enter)="cambiarFiltros()" (change)="cambiarFiltros()">
+        </div>
+        <div class="picker-date-item">
+          <input type="date" class="apple-date-input" [(ngModel)]="filtros.fecha_desde" (change)="cambiarFiltros()" aria-label="Fecha inicial">
+          <span class="date-sep-dash" aria-hidden="true">–</span>
+          <input type="date" class="apple-date-input" [(ngModel)]="filtros.fecha_hasta" (change)="cambiarFiltros()" aria-label="Fecha final">
+        </div>
+        <details class="filtros-adicionales">
+          <summary class="btn-clear-apple-filters">Filtros</summary>
+          <div class="filtros-panel">
+            <label for="tipoTrabajo">Tipo de Trabajo</label>
+            <select id="tipoTrabajo" [(ngModel)]="filtros.tipo" (ngModelChange)="cambiarFiltros()">
+              <option value="">Todos</option><option value="LECTURA">LECTURA</option>
+              <option value="CORTE">CORTE</option><option value="REPOSICION">REPOSICION</option>
+            </select>
+            <ng-container *ngIf="vistaActual === 'ALL'">
+              <label for="resultadoTrabajo">Resultado</label>
+              <select id="resultadoTrabajo" [(ngModel)]="resultado" (ngModelChange)="cambiarFiltros()">
+                <option value="">Todos</option>
+                <option *ngFor="let estado of ['PENDIENTE', 'POR_REVISAR', 'COMPLETADO', 'FALLIDO']">{{ estado }}</option>
+              </select>
+            </ng-container>
+            <ng-container *ngIf="vistaActual === 'ALERTAS'">
+              <label for="tipoAlerta">Tipo de alerta</label>
+              <select id="tipoAlerta" [(ngModel)]="filtroTipoAlerta" (ngModelChange)="cargarAlertas()">
+                <option value="">Todas</option>
+                <option *ngFor="let tipo of ['MEDIDOR_DISCREPANTE', 'MEDIDOR_NUEVO', 'CONFLICTO_RESULTADO', 'CONFLICTO_CUADRILLA']">{{ tipo }}</option>
+              </select>
+              <label for="estadoAlerta">Estado de alerta</label>
+              <select id="estadoAlerta" [(ngModel)]="filtroEstadoAlerta" (ngModelChange)="cargarAlertas()">
+                <option value="">Todas</option>
+                <option *ngFor="let estado of ['PENDIENTE', 'RESUELTA', 'DESCARTADA']">{{ estado }}</option>
+              </select>
+            </ng-container>
+          </div>
+        </details>
+        <button type="button" class="btn-clear-apple-filters" *ngIf="hayFiltros" (click)="limpiarFiltros()">Restablecer</button>
+      </div>
+    </div>
 
-	<div *ngIf="mensajeError" class="alert alert-danger" role="alert">{{ mensajeError }}</div>
+    <div *ngIf="vistaActual !== 'ALERTAS'" class="apple-split-view-container">
+      <app-trabajos-tabla [trabajos]="trabajos" [cargando]="cargando" [seleccion]="seleccion" [inspeccion]="inspeccion"
+        [puedeDespachar]="puedeDespachar" [total]="totalTrabajos" [inicio]="primerResultado" [fin]="ultimoResultado"
+        [limite]="limite" [opciones]="opcionesLimite" (inspeccionar)="inspeccionar($event)"
+        (seleccionar)="alternarSeleccion($event.id, $event.marcado)" (seleccionarPagina)="seleccionarPagina($event)"
+        (cambiarLimite)="cambiarLimite($event)" (anterior)="paginaAnterior()" (siguiente)="paginaSiguiente()" />
+      @for (item of inspeccion ? [inspeccion] : []; track item.id) {
+        <app-panel-despacho [trabajo]="item" [referencias]="cuadrillas" [editable]="puedeDespachar" (cerrar)="cerrarInspeccion()" (guardado)="finalizarDespacho($event)" />
+      }
+    </div>
 
-	<!-- Vista de Trabajos estándar -->
-	<section *ngIf="vistaActual !== 'ALERTAS'" class="table-panel">
-		<div *ngIf="seleccion.size" class="pagination-controls">
-			<span>{{ seleccion.size }} seleccionados en esta página</span>
-			<button type="button" class="btn btn-primary" (click)="iniciarDespacho()">Despachar</button>
-		</div>
-		<p *ngIf="mensajeDespacho" role="status" class="p-2">{{ mensajeDespacho }}</p>
-		<div *ngIf="cargando" class="loading" role="status">Cargando trabajos...</div>
-
-		<div *ngIf="!cargando && trabajos.length > 0" class="table-responsive" tabindex="0" role="region" aria-label="Tabla de trabajos">
-			<table class="table align-middle mb-0">
-				<thead>
-					<tr>
-						<th *ngIf="puedeDespachar" scope="col">Seleccionar</th>
-						<th scope="col">ID</th>
-						<th scope="col">Fecha / hora</th>
-						<th scope="col">Tipo</th>
-						<th scope="col">Cuenta / dirección</th>
-						<th scope="col">Cuadrilla</th>
-						<th scope="col">Resultado</th>
-						<th scope="col">Acción</th>
-					</tr>
-				</thead>
-				<tbody>
-					<tr *ngFor="let trabajo of trabajos">
-						<td *ngIf="puedeDespachar">
-							<input class="form-check-input p-0" type="checkbox" [attr.aria-label]="'Seleccionar trabajo ' + trabajo.id"
-								[disabled]="trabajo.trabajador_id != null || !['PENDIENTE', 'POR_REVISAR'].includes(trabajo.resultado)"
-								[checked]="seleccion.has(trabajo.id)" (change)="alternarSeleccion(trabajo.id, $any($event.target).checked)">
-						</td>
-						<td class="id-cell"><button type="button" class="btn btn-outline-primary btn-sm" (click)="inspeccion = trabajo">#{{ trabajo.id }}</button></td>
-						<td class="numeric">{{ trabajo.fecha | date:'dd/MM/yyyy' }}<small>{{ trabajo.hora }}</small></td>
-						<td><span class="type-label">{{ trabajo.tipo }}</span></td>
-						<td><span class="numeric">{{ trabajo.cuenta_contrato || 'Sin cuenta' }}</span><small>{{ trabajo.direccion || 'Sin dirección' }}</small></td>
-						<td>{{ trabajo.cuadrilla_nombre || 'Sin cuadrilla' }}</td>
-						<td><span class="status" [class]="'status-' + (trabajo.resultado || 'sin-dato').toLowerCase()">{{ trabajo.resultado || 'Sin dato' }}</span></td>
-						<td>{{ trabajo.accion || trabajo.estado_plataforma || 'Sin acción' }}</td>
-					</tr>
-				</tbody>
-			</table>
-		</div>
-
-		<div *ngIf="!cargando && totalTrabajos > 0" class="pagination-controls">
-			<span class="page-range">
-				Mostrando {{ primerResultado }}–{{ ultimoResultado }} de {{ totalTrabajos }}
-			</span>
-			<label class="page-size">
-				Filas por página
-				<select [ngModel]="limite" (ngModelChange)="cambiarLimite($event)">
-					<option *ngFor="let opcion of opcionesLimite" [ngValue]="opcion">{{ opcion }}</option>
-				</select>
-			</label>
-			<div class="page-buttons">
-				<button type="button" class="btn btn-light btn-sm" [disabled]="offset === 0 || cargando" (click)="paginaAnterior()">
-					Anterior
-				</button>
-				<button type="button" class="btn btn-light btn-sm" [disabled]="offset + trabajos.length >= totalTrabajos || cargando" (click)="paginaSiguiente()">
-					Siguiente
-				</button>
-			</div>
-		</div>
-
-		<div *ngIf="!cargando && trabajos.length === 0" class="empty-state">
-			<h2>No se encontraron trabajos</h2>
-			<p>Prueba otra vista o ajusta el rango de fechas.</p>
-		</div>
-	</section>
-
+    <div *ngIf="vistaActual !== 'ALERTAS' && seleccion.size" class="variant-a-floating-dock-container">
+      <div class="apple-floating-dock">
+        <span class="dock-title-label font-mono-sf">{{ seleccion.size }} seleccionados</span>
+        <button type="button" class="btn-dock-open-sheet" (click)="iniciarDespacho()">Despachar cuadrilla</button>
+        <button type="button" class="btn-dock-clear" aria-label="Limpiar selección" (click)="seleccionarPagina(false)">×</button>
+      </div>
+    </div>
 	<!-- Bandeja de Alertas pendientes -->
 	<section *ngIf="vistaActual === 'ALERTAS'" class="table-panel">
 		<div *ngIf="cargandoAlertas" class="loading" role="status">Cargando alertas...</div>
@@ -325,7 +253,8 @@
 			</div>
 		</aside>
 	</dialog>
-	<app-panel-despacho *ngIf="inspeccion || despacho.length" [trabajo]="inspeccion" [ids]="despacho"
-		[editable]="puedeDespachar" (cerrar)="inspeccion = null; despacho = []" (guardado)="finalizarDespacho($event)" />
-</main>
+
+    <app-panel-despacho *ngIf="despacho.length" [ids]="despacho" [referencias]="cuadrillas" [editable]="puedeDespachar"
+      (cerrar)="despacho = []" (guardado)="finalizarDespacho($event)" />
+  </main>
 </app-oficina-layout>

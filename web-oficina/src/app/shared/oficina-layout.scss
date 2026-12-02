@@ -1,0 +1,261 @@
+:host { display: block; }
+.apple-window-frame {
+  display: flex;
+  flex-direction: column;
+  height: 100vh;
+  overflow: hidden;
+  background-color: var(--apple-canvas-bg, #f2f2f7);
+  color: var(--apple-text-primary, #1c1c1e);
+  font-family: var(--apple-font, -apple-system, BlinkMacSystemFont, sans-serif);
+}
+
+/* ==========================================================================
+   TITLEBAR (Barra Superior de Ventana macOS con Glassmorphism)
+   ========================================================================== */
+.apple-glass-titlebar {
+  height: 48px;
+  background: rgba(255, 255, 255, 0.78);
+  backdrop-filter: blur(24px) saturate(190%);
+  -webkit-backdrop-filter: blur(24px) saturate(190%);
+  border-bottom: 1px solid rgba(0, 0, 0, 0.07);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0 16px;
+  z-index: 30;
+  user-select: none;
+  flex-shrink: 0;
+}
+
+.window-left-brand {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.brand-item {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+
+  .brand-icon-gradient {
+    width: 24px;
+    height: 24px;
+    border-radius: 7px;
+    background: linear-gradient(135deg, #007aff 0%, #5856d6 100%);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    color: #ffffff;
+    box-shadow: 0 1px 4px rgba(0, 122, 255, 0.35);
+
+    .brand-svg {
+      width: 14px;
+      height: 14px;
+    }
+  }
+
+  .brand-name {
+    font-size: 0.8rem;
+    font-weight: 700;
+    letter-spacing: -0.01em;
+    color: #1c1c1e;
+  }
+
+  .brand-tag {
+    font-size: 0.6rem;
+    font-weight: 800;
+    text-transform: uppercase;
+    letter-spacing: 0.05em;
+    padding: 2px 7px;
+    border-radius: 9999px;
+    background: rgba(0, 122, 255, 0.1);
+    color: #007aff;
+  }
+}
+
+/* Buscador Central Spotlight */
+.window-search-center {
+  flex: 1;
+  max-width: 440px;
+  margin: 0 20px;
+}
+
+.search-input-wrapper {
+  position: relative;
+  display: flex;
+  align-items: center;
+
+  .search-lens-svg {
+    width: 14px;
+    height: 14px;
+    color: #8e8e93;
+    position: absolute;
+    left: 11px;
+    pointer-events: none;
+  }
+
+  .apple-spotlight-input {
+    width: 100%;
+    height: 30px;
+    background: rgba(0, 0, 0, 0.05);
+    border: 1px solid transparent;
+    border-radius: 10px;
+    padding: 0 54px 0 32px;
+    font-size: 0.78rem;
+    color: #1c1c1e;
+    outline: none;
+    transition: all 0.15s ease;
+
+    &::placeholder {
+      color: #8e8e93;
+    }
+
+    &:hover {
+      background: rgba(0, 0, 0, 0.08);
+    }
+
+    &:focus {
+      background: #ffffff;
+      border-color: rgba(0, 122, 255, 0.4);
+      box-shadow: 0 0 0 3px rgba(0, 122, 255, 0.15);
+    }
+  }
+
+  .search-clear-cross {
+    position: absolute;
+    right: 8px;
+    width: 16px;
+    height: 16px;
+    border-radius: 50%;
+    border: none;
+    background: rgba(0, 0, 0, 0.1);
+    color: #636366;
+    font-size: 0.65rem;
+    cursor: pointer;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+
+    &:hover {
+      background: rgba(0, 0, 0, 0.2);
+    }
+  }
+
+  .kbd-badge {
+    position: absolute;
+    right: 8px;
+    pointer-events: none;
+
+    .kbd-key {
+      font-size: 0.65rem;
+      font-family: var(--apple-mono, monospace);
+      padding: 1px 5px;
+      border-radius: 4px;
+      background: rgba(0, 0, 0, 0.06);
+      color: #8e8e93;
+      border: 1px solid rgba(0, 0, 0, 0.06);
+    }
+  }
+}
+
+/* Acciones Derechas */
+.window-right-actions {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+
+  .live-sync-pill {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    padding: 3px 10px;
+    border-radius: 9999px;
+    background: rgba(52, 199, 89, 0.12);
+    color: #34c759;
+    font-size: 0.72rem;
+    font-weight: 600;
+
+    .pulse-green-dot {
+      width: 7px;
+      height: 7px;
+      border-radius: 50%;
+      background: #34c759;
+      animation: pulse-dot 1.8s infinite;
+    }
+  }
+
+  .user-profile-badge {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    cursor: default;
+
+    .user-avatar-circle {
+      width: 28px;
+      height: 28px;
+      border-radius: 50%;
+      background: linear-gradient(135deg, #e5e5ea 0%, #d1d1d6 100%);
+      color: #3a3a3c;
+      font-size: 0.75rem;
+      font-weight: 700;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      box-shadow: 0 1px 3px rgba(0, 0, 0, 0.1);
+    }
+
+    .user-text-col {
+      display: flex;
+      flex-direction: column;
+
+      .user-display-name {
+        font-size: 0.76rem;
+        font-weight: 600;
+        color: #1c1c1e;
+        line-height: 1.1;
+      }
+
+      .user-display-role {
+        font-size: 0.65rem;
+        color: #8e8e93;
+      }
+    }
+  }
+}
+
+@keyframes pulse-dot {
+  0% {
+    transform: scale(0.95);
+    opacity: 0.8;
+  }
+
+  50% {
+    transform: scale(1.15);
+    opacity: 1;
+  }
+
+  100% {
+    transform: scale(0.95);
+    opacity: 0.8;
+  }
+}
+.apple-window-body {
+  display: flex;
+  flex: 1;
+  overflow: hidden;
+}
+
+.apple-window-frame { height: 100dvh; }
+.apple-window-body { min-height: 0; }
+.apple-workspace-main { flex: 1; min-width: 0; overflow: auto; }
+.live-sync-pill.sin-conexion .pulse-green-dot { background: var(--apple-gray); box-shadow: none; animation: none; }
+@media (max-width: 860px) {
+  .apple-window-frame { height: auto; min-height: 100dvh; overflow: visible; }
+  .apple-window-body { flex-direction: column; overflow: visible; }
+  .apple-glass-titlebar { height: auto; min-height: 48px; flex-wrap: wrap; gap: 8px; padding-block: 8px; }
+  .window-search-center { flex-basis: 100%; order: 1; }
+  .apple-workspace-main { overflow: visible; }
+}
+:host :focus-visible { outline: 2px solid var(--apple-blue-hover); outline-offset: 2px; }
+@media (prefers-reduced-motion: reduce) { .pulse-green-dot { animation: none !important; } }

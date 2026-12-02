@@ -58,6 +58,10 @@ export class TrabajoService {
     return this.http.get<{ data: CuadrillaCarga[] }>(`${this.apiUrl}/cuadrillas-carga`);
   }
 
+  obtenerLideresCuadrillas(): Observable<{ data: LiderCuadrilla[] }> {
+    return this.http.get<{ data: LiderCuadrilla[] }>(`${environment.apiUrl}/administracion/cuadrillas`);
+  }
+
   asignarCuadrilla(ids: number[], cuadrillaId: number | null): Observable<RespuestaDespacho> {
     const body = { cuadrilla_id: cuadrillaId };
     if (ids.length === 1) {
@@ -92,7 +96,10 @@ export interface CuadrillaCarga {
   id: number;
   nombre: string;
   trabajos_pendientes: number;
+  lider_nombre?: string | null;
   total_trabajos_asignados: number;
 }
 
 interface RespuestaDespacho { data: { total_actualizados: number; cuadrilla_id: number | null } }
+
+interface LiderCuadrilla { id: number; lider_nombre: string | null }
