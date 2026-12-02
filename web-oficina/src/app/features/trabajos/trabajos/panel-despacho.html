@@ -1,0 +1,75 @@
+@if (trabajo(); as item) {
+  <aside class="apple-inspector-drawer" aria-label="Inspector de trabajo" (keydown.escape)="cancelar($event)">
+    <header class="inspector-drawer-head">
+      <div class="head-info-col">
+        <span class="head-eyebrow">Inspector de trabajo</span>
+        <div class="head-title-row"><strong class="head-main-id font-mono-sf">{{ item.aviso || 'Sin aviso' }} · #{{ item.id }}</strong></div>
+      </div>
+      <button type="button" class="btn-close-inspector" #cerrarInspector aria-label="Cerrar inspector" [disabled]="enviando" (click)="cerrar.emit()">×</button>
+    </header>
+    <div class="inspector-scroll-area">
+      <section class="inset-grouped-card highlight-card-assignment">
+        <span class="grouped-section-title">Asignación de cuadrilla</span>
+        <div class="grouped-data-item"><span class="item-label">Cuadrilla actual</span><span class="item-value">{{ item.cuadrilla_nombre || 'Sin asignar' }}</span></div>
+        <div class="grouped-data-item"><span class="item-label">Trabajador</span><span class="item-value">{{ item.trabajador_nombre || '—' }}</span></div>
+        @if (lider(item.cuadrilla_id); as nombreLider) {
+          <div class="grouped-data-item"><span class="item-label">Líder</span><span class="item-value leader-highlight-val">{{ nombreLider }}</span></div>
+        }
+        <ng-container *ngTemplateOutlet="formulario"></ng-container>
+      </section>
+      <section class="inset-grouped-card">
+        <span class="grouped-section-title">Estado y resolución</span>
+        <div class="grouped-data-item"><span class="item-label">Tipo</span><span class="item-value">{{ item.tipo || '—' }}</span></div>
+        <div class="grouped-data-item"><span class="item-label">Resultado</span><strong class="item-value">{{ item.resultado || '—' }}</strong></div>
+        <div class="grouped-data-item"><span class="item-label">Acción</span><span class="item-value">{{ item.accion || item.estado_plataforma || '—' }}</span></div>
+      </section>
+      <section class="inset-grouped-card">
+        <span class="grouped-section-title">Datos de suministro</span>
+        <div class="grouped-data-item"><span class="item-label">Cuenta Contrato</span><strong class="item-value font-mono-sf">{{ item.cuenta_contrato || '—' }}</strong></div>
+        <div class="grouped-data-item"><span class="item-label">Medidor</span><span class="item-value font-mono-sf">{{ item.medidor || '—' }}</span></div>
+        <div class="grouped-address-wrap"><span class="item-label">Dirección</span><span class="address-full-text">{{ item.direccion || '—' }}</span><span>{{ item.localidad || '' }}</span></div>
+      </section>
+    </div>
+  </aside>
+} @else {
+  <dialog #panel class="apple-modal-sheet" (cancel)="cancelar($event)" aria-labelledby="despacho-titulo">
+    <div class="sheet-grabber" aria-hidden="true"></div>
+    <header class="inspector-drawer-head">
+      <div class="head-info-col">
+        <span class="head-eyebrow">Despacho operativo masivo</span>
+        <h2 id="despacho-titulo">Asignar {{ ids().length }} trabajos a cuadrilla</h2>
+      </div>
+      <button type="button" class="btn-close-inspector" aria-label="Cerrar despacho" [disabled]="enviando" (click)="cerrar.emit()">×</button>
+    </header>
+    <div class="sheet-body">
+      <div class="sheet-cuadrillas-grid">
+        @for (cuadrilla of cuadrillas; track cuadrilla.id) {
+          <button class="sheet-cuadrilla-card inset-grouped-card" type="button" [disabled]="enviando"
+            [attr.aria-pressed]="destino === cuadrilla.id" (click)="destino = cuadrilla.id">
+            <strong>{{ cuadrilla.nombre }}</strong>
+            <span class="font-mono-sf">{{ cuadrilla.trabajos_pendientes }} pendientes</span>
+            @if (lider(cuadrilla.id); as nombreLider) { <small>{{ nombreLider }}</small> }
+          </button>
+        }
+      </div>
+      <ng-container *ngTemplateOutlet="formulario"></ng-container>
+    </div>
+  </dialog>
+}
+
+<ng-template #formulario>
+  @if (puedeAsignar) {
+    @if (cargando) { <p class="assignment-message" role="status">Cargando cuadrillas…</p> }
+    <form class="assignment-input-group" (ngSubmit)="guardar()">
+      <label class="assignment-field-label" for="destino">Cuadrilla de destino</label>
+      <select id="destino" class="apple-select-input-full" [(ngModel)]="destino" name="destino" [disabled]="cargando || enviando || !disponible">
+        <option [ngValue]="null">Sin asignar</option>
+        @for (cuadrilla of cuadrillas; track cuadrilla.id) {
+          <option [ngValue]="cuadrilla.id">{{ cuadrilla.nombre }} · {{ cuadrilla.trabajos_pendientes }} pendientes</option>
+        }
+      </select>
+      <button type="submit" class="btn-save-assignment" [disabled]="cargando || enviando || !disponible">Guardar asignación</button>
+    </form>
+  }
+  @if (error) { <p role="alert" class="assignment-message assignment-error">{{ error }}</p> }
+</ng-template>

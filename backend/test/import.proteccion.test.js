@@ -23,7 +23,7 @@ function crearTokenAdmin() {
     );
 }
 
-async function enviarImportacion({ baseUrl, token, buffer, tipo, nombre = "test.xlsx" }) {
+async function enviarImportacion({ baseUrl, token, buffer, tipo, nombre = "test.xlsx", ruta = "preview" }) {
     const form = new FormData();
     form.append("tipo", tipo);
     form.append(
@@ -34,7 +34,7 @@ async function enviarImportacion({ baseUrl, token, buffer, tipo, nombre = "test.
         nombre
     );
 
-    const response = await fetch(`${baseUrl}/api/importaciones/preview`, {
+    const response = await fetch(`${baseUrl}/api/importaciones/${ruta}`, {
         method: "POST",
         headers: {
             Authorization: `Bearer ${token}`
@@ -99,6 +99,20 @@ describe("POST /api/importaciones/preview - derivación de cuadrilla y protecci�
         pool.getConnection = async () => fakeConn;
     }
 
+    it("valida la planilla sin solicitar conexión MySQL", async () => {
+        pool.getConnection = async () => assert.fail("La validación no debe abrir una conexión");
+        const buffer = crearExcelBuffer([
+            { "Id Servicio": "100200", "Fecha Lectura": "2026-11-15", "Clave Lect.": "LECTURA EFECTIVA" },
+            { "Id Servicio": "", "Fecha Lectura": "2026-11-15", "Clave Lect.": "LECTURA EFECTIVA" }
+        ]);
+        const { status, body } = await enviarImportacion({ baseUrl, token: crearTokenAdmin(), buffer, tipo: "LECTURA", ruta: "validar" });
+        assert.equal(status, 200);
+        assert.deepEqual(body.resumen, { total: 2, registros_validos: 1, registros_error: 1, observaciones: 0 });
+        assert.equal(body.importacion_id, undefined);
+        const sinPermiso = jwt.sign({ id: 2, rol: "TRABAJADOR" }, process.env.JWT_SECRET);
+        assert.equal((await enviarImportacion({ baseUrl, token: sinPermiso, buffer, tipo: "LECTURA", ruta: "validar" })).status, 403);
+    });
+
     it("deriva cuadrilla_id desde el Trabajador al importar LECTURA y protege columnas ANDROID en ON DUPLICATE KEY UPDATE", async () => {
         instalarFakePool({
             trabajadorRow: { id: 7, cuadrilla_id: 3 },
@@ -125,6 +139,7 @@ describe("POST /api/importaciones/preview - derivación de cuadrilla y protecci�
 
         assert.equal(status, 200);
         assert.equal(body.success, true);
+        assert.equal(body.resumen.observaciones, 1);
 
         const insertTrabajo = queries.find(q => q.sql.includes("INSERT INTO trabajos"));
         assert.ok(insertTrabajo, "Debe ejecutar INSERT INTO trabajos");

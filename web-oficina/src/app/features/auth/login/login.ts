@@ -1,4 +1,5 @@
-import { Component } from '@angular/core';
+import { finalize } from 'rxjs';
+import { Component, ChangeDetectorRef, inject } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { Router } from '@angular/router';
@@ -12,6 +13,7 @@ import { AuthService } from '../../../core/services/auth';
   styleUrls: ['./login.scss']
 })
 export class LoginComponent {
+  private readonly cambio = inject(ChangeDetectorRef);
   credenciales = {
     nombre_usuario: '',
     password: ''
@@ -25,7 +27,7 @@ export class LoginComponent {
     this.mensajeError = '';
     this.cargando = true;
 
-    this.authService.login(this.credenciales).subscribe({
+    this.authService.login(this.credenciales).pipe(finalize(() => this.cambio.markForCheck())).subscribe({
       next: (respuesta) => {
         this.cargando = false;
         if (respuesta.success) {

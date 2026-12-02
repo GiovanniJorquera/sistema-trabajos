@@ -30,11 +30,11 @@ function construirFiltroVisibilidadTrabajos(usuario, { cuadrilla } = {}) {
     return { error: { status: 403, message: "Permisos de oficina aún no configurados" } };
   }
 
-  if (rol === "ADMIN") {
+  if (rol === "ADMIN" || rol === "CONTADOR") {
     if (cuadrilla) {
       return {
-        sql: " AND (tr.nombre LIKE ? OR c.id = ? OR c.codigo = ?)",
-        params: [`%${cuadrilla}%`, cuadrilla, cuadrilla]
+        sql: " AND (tr.nombre LIKE ? OR c.nombre LIKE ? OR c.id = ? OR c.codigo = ?)",
+        params: [`%${cuadrilla}%`, `%${cuadrilla}%`, cuadrilla, cuadrilla]
       };
     }
     return { sql: "", params: [] };
@@ -46,7 +46,7 @@ function construirFiltroVisibilidadTrabajos(usuario, { cuadrilla } = {}) {
 const obtenerTrabajos = async (req, res) => {
   try {
     const { rol, trabajador_id, cuadrilla_id } = req.usuario;
-    const { vista, fecha_desde, fecha_hasta, cuadrilla, tipo } = req.query;
+    const { vista, fecha_desde, fecha_hasta, cuadrilla, tipo, busqueda, resultado } = req.query;
     const limit = req.query.limit === undefined ? 250 : Number(req.query.limit);
     const offset = req.query.offset === undefined ? 0 : Number(req.query.offset);
 
@@ -150,6 +150,25 @@ const obtenerTrabajos = async (req, res) => {
       params.push(fecha_hasta);
     }
 
+    if (busqueda !== undefined) {
+      if (typeof busqueda !== "string" || busqueda.length > 120) {
+        return res.status(400).json({ success: false, message: "Búsqueda no válida" });
+      }
+      if (busqueda.trim()) {
+        const term = '%' + busqueda.trim().replace(/[!%_]/g, caracter => '!' + caracter) + '%';
+        sql += " AND (t.aviso LIKE ? ESCAPE '!' OR t.cuenta_contrato LIKE ? ESCAPE '!' OR t.direccion LIKE ? ESCAPE '!' OR c.nombre LIKE ? ESCAPE '!')";
+        params.push(term, term, term, term);
+      }
+    }
+
+    if (resultado !== undefined) {
+      if (!["PENDIENTE", "POR_REVISAR", "COMPLETADO", "FALLIDO"].includes(resultado)) {
+        return res.status(400).json({ success: false, message: "Resultado no válido" });
+      }
+      sql += " AND t.resultado = ?";
+      params.push(resultado);
+    }
+
     const baseWhereClause = sql.slice(sql.indexOf("WHERE 1=1"));
     const baseParams = [...params];
     if (vista) {
@@ -177,6 +196,7 @@ const obtenerTrabajos = async (req, res) => {
     const [countRows] = await pool.query(
       `
         SELECT
+          COUNT(*) AS total_general,
           COALESCE(SUM(CASE WHEN t.resultado IN ('PENDIENTE', 'POR_REVISAR') THEN 1 ELSE 0 END), 0) AS pendientes,
           COALESCE(SUM(CASE WHEN t.tipo = 'CORTE' AND t.resultado = 'COMPLETADO' THEN 1 ELSE 0 END), 0) AS corte,
           COALESCE(SUM(CASE WHEN t.tipo = 'REPOSICION' AND t.resultado = 'COMPLETADO' THEN 1 ELSE 0 END), 0) AS reposicion,
@@ -189,6 +209,7 @@ const obtenerTrabajos = async (req, res) => {
       baseParams
     );
     const conteos = {
+      ALL: Number(countRows[0].total_general || 0),
       PENDIENTES: Number(countRows[0].pendientes),
       CORTE: Number(countRows[0].corte),
       REPOSICION: Number(countRows[0].reposicion),
@@ -455,7 +476,42 @@ const exportarTrabajosXlsx = async (req, res) => {
   }
 };
 
+async function exportarResumen(req, res) {
+  const { tipo, fecha_desde, fecha_hasta } = req.query;
+  const fechaValida = valor => valor === undefined || (typeof valor === "string" && /^\d{4}-\d{2}-\d{2}$/.test(valor));
+  if (!fechaValida(fecha_desde) || !fechaValida(fecha_hasta) || (tipo !== undefined && !TIPOS_TRABAJO_VALIDOS.has(tipo))) {
+    return res.status(400).json({ success: false, message: "Filtros de resumen no válidos" });
+  }
+  const filtros = ["t.cerrado_en IS NOT NULL"];
+  const params = [];
+  if (fecha_desde) { filtros.push("t.cerrado_en >= ?"); params.push(fecha_desde); }
+  if (fecha_hasta) { filtros.push("t.cerrado_en < DATE_ADD(?, INTERVAL 1 DAY)"); params.push(fecha_hasta); }
+  if (tipo) { filtros.push("t.tipo = ?"); params.push(tipo); }
+
+  try {
+    const [rows] = await pool.query(`
+      SELECT DATE_FORMAT(t.cerrado_en, '%Y-%m-%d') AS fecha_cierre, t.tipo, t.resultado,
+             COALESCE(c.nombre, 'Sin cuadrilla') AS cuadrilla, COUNT(*) AS total
+      FROM trabajos t LEFT JOIN cuadrillas c ON c.id = t.cuadrilla_id
+      WHERE ${filtros.join(" AND ")}
+      GROUP BY fecha_cierre, t.tipo, t.resultado, cuadrilla ORDER BY fecha_cierre DESC, t.tipo, cuadrilla
+    `, params);
+    const libro = XLSX.utils.book_new();
+    const hoja = XLSX.utils.json_to_sheet(rows.map(r => ({
+      "Fecha de Cierre": r.fecha_cierre, "Tipo de Trabajo": r.tipo,
+      Resultado: r.resultado, Cuadrilla: r.cuadrilla, Trabajos: Number(r.total)
+    })), { header: ["Fecha de Cierre", "Tipo de Trabajo", "Resultado", "Cuadrilla", "Trabajos"] });
+    XLSX.utils.book_append_sheet(libro, hoja, "Resumen de Cierres");
+    res.attachment("resumen-cierres.xlsx");
+    return res.send(XLSX.write(libro, { type: "buffer", bookType: "xlsx" }));
+  } catch (error) {
+    console.error("Error al exportar el resumen de Cierres", error.code);
+    return res.status(500).json({ success: false, message: "Error al exportar el resumen" });
+  }
+}
+
 module.exports = {
+  exportarResumen,
   obtenerTrabajos,
   obtenerTrabajadoresTrabajos,
   calcularGanancias,

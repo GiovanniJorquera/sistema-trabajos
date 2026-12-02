@@ -1,0 +1,57 @@
+<div class="apple-window-frame">
+<header class="apple-glass-titlebar">
+    <!-- Semáforo de Ventana macOS & Marca -->
+    <div class="window-left-brand">
+      <div class="brand-item">
+        <div class="brand-icon-gradient">
+          <svg class="brand-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"
+            stroke-linecap="round" stroke-linejoin="round">
+            <path d="M12 2v20M17 5H9.5a3.5 3.5 0 0 0 0 7h5a3.5 3.5 0 0 1 0 7H6" />
+          </svg>
+        </div>
+        <span class="brand-name">Sistema Trabajos</span>
+        <span class="brand-tag">HIG 2026</span>
+      </div>
+    </div>
+
+    <!-- Buscador Central Tipo Spotlight (⌘K) -->
+    <div class="window-search-center" *ngIf="mostrarBusqueda()">
+      <div class="search-input-wrapper">
+        <svg class="search-lens-svg" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+          <circle cx="11" cy="11" r="8" stroke-width="2"></circle>
+          <path d="m21 21-4.3-4.3" stroke-width="2" stroke-linecap="round"></path>
+        </svg>
+        <input type="text" placeholder="Buscar aviso, cuenta contrato, dirección o cuadrilla…"
+          class="apple-spotlight-input" [ngModel]="busqueda()" (ngModelChange)="busquedaChange.emit($event)" (keydown.enter)="buscar.emit()" aria-label="Buscar trabajos" id="busquedaTrabajos" maxlength="120" />
+        <button *ngIf="busqueda()" type="button" class="search-clear-cross" (click)="busquedaChange.emit(''); buscar.emit()"
+          title="Limpiar">✕</button>
+        <div class="kbd-badge" *ngIf="!busqueda()">
+          <kbd class="kbd-key">Enter ↵</kbd>
+        </div>
+      </div>
+    </div>
+
+    <!-- Acciones Derechas: Estado de Conexión & Perfil de Usuario -->
+    <div class="window-right-actions">
+      <div class="live-sync-pill" *ngIf="mostrarBusqueda() || mostrarConexion()" aria-live="polite" [class.sin-conexion]="estado() !== 'Conectado'">
+        <span class="pulse-green-dot"></span>
+        <span>{{ estado() }}</span>
+      </div>
+      <div class="titlebar-divider"></div>
+      <div class="user-profile-badge">
+        <div class="user-avatar-circle">
+          {{ (usuario() || 'U').charAt(0).toUpperCase() }}
+        </div>
+        <div class="user-text-col">
+          <div class="user-display-name">{{ usuario() || 'Usuario' }}</div>
+          <span class="user-display-role">{{ rol() || '—' }}</span>
+        </div>
+      </div>
+    </div>
+  </header>
+  <div class="apple-window-body">
+    <app-oficina-sidebar [rol]="rol()" [total]="total()" [filtros]="filtros()" [vista]="vista()" [cuadrillas]="cuadrillas()"
+      (cambiar)="cambiarVista.emit($event)" (salir)="salir.emit()" />
+    <div class="apple-workspace-main"><ng-content /></div>
+  </div>
+</div>

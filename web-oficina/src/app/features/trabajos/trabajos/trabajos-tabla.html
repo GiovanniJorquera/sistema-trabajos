@@ -1,0 +1,75 @@
+<div class="apple-table-inset-card">
+  <div *ngIf="cargando()" class="apple-loading-overlay" role="status">
+    <div class="apple-spinner-ring" aria-hidden="true"></div>
+    <span class="loading-text">Cargando registros...</span>
+  </div>
+
+  <div *ngIf="!cargando() && !trabajos().length" class="apple-table-empty">
+    <div class="empty-title-text">No se encontraron trabajos</div>
+    <div class="empty-subtitle-text">Prueba cambiando el término de búsqueda o los filtros.</div>
+  </div>
+
+  <div *ngIf="!cargando() && trabajos().length" class="apple-scroll-table-box" tabindex="0" role="region" aria-label="Tabla de trabajos">
+    <table class="apple-mac-table">
+      <thead><tr>
+        <th *ngIf="puedeDespachar()" class="th-check" scope="col">
+          <input type="checkbox" class="apple-mac-checkbox" aria-label="Seleccionar trabajos elegibles de esta página"
+            [checked]="todosMarcados" [indeterminate]="seleccion().size > 0 && !todosMarcados" [disabled]="!elegibles.length"
+            (change)="seleccionarPagina.emit($any($event.target).checked)">
+        </th>
+        <th class="th-aviso" scope="col">AVISO &amp; ID</th>
+        <th class="th-tipo" scope="col">TIPO</th>
+        <th class="th-suministro" scope="col">CUENTA CONTRATO &amp; DIRECCIÓN</th>
+        <th class="th-comuna" scope="col">LOCALIDAD</th>
+        <th class="th-cuadrilla" scope="col">CUADRILLA ASIGNADA</th>
+        <th class="th-resultado" scope="col">RESULTADO</th>
+        <th class="th-arrow" scope="col"><span class="visually-hidden">Detalle</span></th>
+      </tr></thead>
+      <tbody>
+        <tr *ngFor="let t of trabajos()" class="apple-mac-row" [class.row-active]="inspeccion()?.id === t.id"
+          [class.row-selected]="seleccion().has(t.id)" (click)="inspeccionar.emit(t)">
+          <td *ngIf="puedeDespachar()" class="td-check" (click)="$event.stopPropagation()">
+            <input type="checkbox" class="apple-mac-checkbox" [checked]="seleccion().has(t.id)" [disabled]="!permiteDespacho(t)"
+              [attr.aria-label]="'Seleccionar trabajo ' + (t.aviso || t.id)" (change)="seleccionar.emit({id: t.id, marcado: $any($event.target).checked})">
+          </td>
+          <td class="td-aviso id-cell">
+            <div class="aviso-id-cluster">
+              <span class="aviso-code font-mono-sf">{{ t.aviso || 'Sin aviso' }}</span>
+              <span class="id-tag font-mono-sf">#{{ t.id }}</span>
+            </div>
+            <span class="date-subline font-mono-sf">{{ t.fecha | date:'dd/MM/yyyy' }}<ng-container *ngIf="t.hora"> · {{ t.hora }}</ng-container></span>
+          </td>
+          <td class="td-tipo"><span class="apple-tag-pill" [class.tag-corte]="t.tipo === 'CORTE'" [class.tag-repo]="t.tipo === 'REPOSICION'">{{ t.tipo || '—' }}</span></td>
+          <td class="td-suministro">
+            <span class="contract-num font-mono-sf">{{ t.cuenta_contrato || 'Sin cuenta' }}</span>
+            <span class="address-desc" [title]="t.direccion || ''">{{ t.direccion || 'Sin dirección registrada' }}</span>
+          </td>
+          <td class="td-comuna"><span class="comuna-pill">{{ t.localidad || '—' }}</span></td>
+          <td class="td-cuadrilla"><span class="cuadrilla-bubble" [class.cuadrilla-unassigned]="!t.cuadrilla_nombre">{{ t.cuadrilla_nombre || 'Sin asignar' }}</span></td>
+          <td class="td-resultado"><span class="apple-status-badge" [class]="'badge-' + (t.resultado || 'sin-dato').toLowerCase()">
+            <span class="dot-indicator" aria-hidden="true"></span>{{ t.resultado || 'Sin dato' }}</span></td>
+          <td class="td-arrow"><button type="button" class="btn-row-chevron" [class.chevron-active]="inspeccion()?.id === t.id"
+            [attr.aria-expanded]="inspeccion()?.id === t.id" [attr.aria-label]="'Detalle del trabajo ' + (t.aviso || t.id)"
+            (click)="$event.stopPropagation(); inspeccionar.emit(t)">›</button></td>
+        </tr>
+      </tbody>
+    </table>
+  </div>
+
+  <div class="apple-table-footer-bar" *ngIf="!cargando() && total() > 0">
+    <span class="footer-summary-label">Mostrando <strong class="font-mono-sf">{{ inicio() }}–{{ fin() }}</strong> de
+      <strong class="font-mono-sf">{{ total() | number }}</strong> trabajos</span>
+    <div class="footer-pagination-cluster">
+      <label class="page-limit-selector"><span>Filas:</span>
+        <select class="select-apple-rows" [ngModel]="limite()" (ngModelChange)="cambiarLimite.emit($event)">
+          <option *ngFor="let opcion of opciones()" [ngValue]="opcion">{{ opcion }}</option>
+        </select>
+      </label>
+      <div class="btn-group-pager">
+        <button type="button" class="pager-nav-btn" [disabled]="inicio() <= 1" (click)="anterior.emit()" aria-label="Página anterior">‹</button>
+        <span class="pager-current-page font-mono-sf">{{ ((inicio() - 1) / limite() + 1) | number:'1.0-0' }}</span>
+        <button type="button" class="pager-nav-btn" [disabled]="fin() >= total()" (click)="siguiente.emit()" aria-label="Página siguiente">›</button>
+      </div>
+    </div>
+  </div>
+</div>

@@ -153,7 +153,7 @@ async function resolverAlerta(req, res) {
              FROM alertas_discrepancia a
              JOIN trabajos t ON t.id = a.trabajo_id
              WHERE a.id = ?
-             LIMIT 1`,
+             LIMIT 1 FOR UPDATE`,
             [alertaId]
         );
 
@@ -163,6 +163,17 @@ async function resolverAlerta(req, res) {
         }
 
         const alerta = rows[0];
+        if (alerta.estado !== "PENDIENTE") {
+            await connection.rollback();
+            return res.status(409).json({ success: false, message: "La Alerta ya fue atendida" });
+        }
+
+        const esMedidor = ["MEDIDOR_DISCREPANTE", "MEDIDOR_NUEVO"].includes(alerta.tipo_alerta);
+        if ((accion === "APROBAR_MEDIDOR" && !esMedidor) ||
+            (esMedidor && !["APROBAR_MEDIDOR", "DESCARTAR"].includes(accion))) {
+            await connection.rollback();
+            return res.status(400).json({ success: false, message: "La acción no corresponde al tipo de Alerta" });
+        }
         let nuevoEstado = "RESUELTA";
         let campo = "alerta";
         let valorAnterior = alerta.estado;
@@ -263,9 +274,9 @@ async function resolverAlerta(req, res) {
         });
     } catch (error) {
         if (connection) {
-            await connection.rollback();
+            await connection.rollback().catch(() => {});
         }
-        console.error("Error al resolver alerta:", error);
+        console.error("Error al resolver alerta", error.code);
         return res.status(500).json({
             success: false,
             message: "Error al resolver la alerta"

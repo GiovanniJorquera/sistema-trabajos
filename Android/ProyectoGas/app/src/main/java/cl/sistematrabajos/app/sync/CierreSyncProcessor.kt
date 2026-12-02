@@ -4,6 +4,7 @@ import cl.sistematrabajos.app.data.local.CierrePendienteEntity
 import cl.sistematrabajos.app.data.local.CierreQueueStore
 import cl.sistematrabajos.app.network.ApiService
 import com.google.gson.JsonObject
+import kotlinx.coroutines.CancellationException
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.MultipartBody
 import okhttp3.RequestBody.Companion.asRequestBody
@@ -61,18 +62,21 @@ class CierreSyncProcessor(
 
         return try {
             val response = apiService.enviarCierre(item.trabajoId, fotoPart, payloadBody)
-            if (response.isSuccessful && response.body()?.success != false) {
+            val confirmacion = response.body()
+            if (response.isSuccessful && confirmacion?.success == true && confirmacion.trabajoId == item.trabajoId) {
                 queueStore.markAsSynced(item.clientEventId)
                 fileDeleter(item.fotoLocalPath)
                 SyncOutcome.SUCCESS
             } else {
                 val code = response.code()
-                if (code >= 500 || code == 401 || code == 408 || code == 429) {
+                if (response.isSuccessful || code >= 500 || code == 401 || code == 408 || code == 429) {
                     SyncOutcome.RETRY
                 } else {
                     SyncOutcome.FAILURE
                 }
             }
+        } catch (cancellation: CancellationException) {
+            throw cancellation
         } catch (_: Exception) {
             SyncOutcome.RETRY
         }

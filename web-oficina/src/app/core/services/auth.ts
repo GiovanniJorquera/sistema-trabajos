@@ -21,7 +21,7 @@ export class AuthService {
     return this.http.post(`${this.apiUrl}/login`, credenciales).pipe(
       tap((respuesta: any) => {
         if (respuesta.success && respuesta.token) {
-          this.guardarToken(respuesta.token);
+          this.guardarToken(respuesta.token, respuesta.usuario?.nombre_usuario);
         }
       })
     );
@@ -29,6 +29,7 @@ export class AuthService {
 
   logout(): void {
     localStorage.removeItem('token');
+    localStorage.removeItem('nombre_usuario');
     this.usuarioActualSubject.next(null);
   }
 
@@ -40,8 +41,13 @@ export class AuthService {
     return this.obtenerToken() !== null && this.usuarioActualSubject.value !== null;
   }
 
-  private guardarToken(token: string): void {
+  private guardarToken(token: string, nombreUsuario: unknown): void {
     localStorage.setItem('token', token);
+    if (typeof nombreUsuario === 'string' && nombreUsuario.trim()) {
+      localStorage.setItem('nombre_usuario', nombreUsuario);
+    } else {
+      localStorage.removeItem('nombre_usuario');
+    }
     this.cargarUsuarioDesdeToken();
   }
 
@@ -49,8 +55,9 @@ export class AuthService {
     const token = this.obtenerToken();
     if (token) {
       try {
-        const payload = jwtDecode(token);
-        this.usuarioActualSubject.next(payload);
+        const payload = jwtDecode<{ nombre_usuario?: string }>(token);
+        const nombre = payload.nombre_usuario || localStorage.getItem('nombre_usuario');
+        this.usuarioActualSubject.next({ ...payload, nombre_usuario: nombre });
       } catch (error) {
         this.logout();
       }

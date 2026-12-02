@@ -1,6 +1,6 @@
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
-import { BehaviorSubject, of } from 'rxjs';
+import { BehaviorSubject, of, Subject } from 'rxjs';
 import { vi } from 'vitest';
 import { TrabajosComponent } from './trabajos';
 import { TrabajoService } from '../../../core/services/trabajo';
@@ -38,6 +38,8 @@ describe('TrabajosComponent', () => {
 
   let trabajoServiceMock: {
     obtenerTrabajos: ReturnType<typeof vi.fn>;
+    obtenerCargaCuadrillas: ReturnType<typeof vi.fn>;
+    obtenerLideresCuadrillas: ReturnType<typeof vi.fn>;
     exportarNovedades: ReturnType<typeof vi.fn>;
   };
   let alertaServiceMock: {
@@ -48,6 +50,8 @@ describe('TrabajosComponent', () => {
 
   beforeEach(async () => {
     trabajoServiceMock = {
+      obtenerCargaCuadrillas: vi.fn().mockReturnValue(of({ data: [] })),
+      obtenerLideresCuadrillas: vi.fn().mockReturnValue(of({ data: [] })),
       obtenerTrabajos: vi.fn().mockReturnValue(
         of({
           success: true,
@@ -183,5 +187,42 @@ describe('TrabajosComponent', () => {
       limit: 250,
       offset: 0
     });
+  });
+
+  it('consulta Todos con búsqueda y Resultado sin enviar una vista inválida', () => {
+    component.busqueda = '  AV-50  ';
+    component.resultado = 'COMPLETADO';
+    component.cambiarVista('ALL');
+    expect(trabajoServiceMock.obtenerTrabajos).toHaveBeenLastCalledWith(expect.objectContaining({
+      vista: undefined,
+      busqueda: 'AV-50',
+      resultado: 'COMPLETADO',
+      offset: 0
+    }));
+  });
+
+  it('renderiza el listado al completar una respuesta asíncrona', async () => {
+    const respuesta = new Subject();
+    trabajoServiceMock.obtenerTrabajos.mockReturnValueOnce(respuesta);
+    fixture.autoDetectChanges();
+    component.cargarTrabajos();
+
+    respuesta.next({
+      success: true, total: 1, conteos: {},
+      data: [{ id: 805, tipo: 'LECTURA', resultado: 'PENDIENTE' }]
+    });
+    respuesta.complete();
+    await fixture.whenStable();
+
+    expect(fixture.nativeElement.querySelector('.id-cell').textContent).toContain('#805');
+  });
+
+  it('limita el despacho a la selección de la página y la descarta al recargar', () => {
+    component.alternarSeleccion(1, true);
+    component.iniciarDespacho();
+    expect(component.despacho).toEqual([1]);
+    component.finalizarDespacho(1);
+    expect(component.seleccion.size).toBe(0);
+    expect(component.despacho).toEqual([]);
   });
 });

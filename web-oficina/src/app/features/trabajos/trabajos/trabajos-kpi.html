@@ -1,0 +1,77 @@
+<div class="apple-bento-kpis">
+        <!-- Tarjeta 1: Total -->
+        <button type="button" [attr.aria-pressed]="vista() === 'ALL'" class="apple-card-kpi" [class.kpi-active-card]="vista() === 'ALL'" (click)="cambiar.emit('ALL')">
+          <span class="kpi-head-row">
+            <span class="kpi-tag-label">TOTAL DISPONIBLE</span>
+            <span class="kpi-icon-square icon-square-blue">
+              <svg class="kpi-svg" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
+                  d="M9 19v-6a2 2 0 00-2-2H5a2 2 0 00-2 2v6a2 2 0 002 2h2a2 2 0 002-2zm0 0V9a2 2 0 012-2h2a2 2 0 012 2v10m-6 0a2 2 0 002 2h2a2 2 0 002-2m0 0V5a2 2 0 012-2h2a2 2 0 012 2v14a2 2 0 01-2 2h-2a2 2 0 01-2-2z">
+                </path>
+              </svg>
+            </span>
+          </span>
+          <span class="kpi-number-row">
+            <span class="kpi-number-val font-mono-sf">{{ total() | number }}</span>
+
+          </span>
+          <span class="kpi-subdesc">Trabajos del alcance filtrado</span>
+        </button>
+
+        <!-- Tarjeta 2: Pendientes -->
+        <button type="button" [attr.aria-pressed]="vista() === 'PENDIENTES'" class="apple-card-kpi" [class.kpi-active-card]="vista() === 'PENDIENTES'"
+          (click)="cambiar.emit('PENDIENTES')">
+          <span class="kpi-head-row">
+            <span class="kpi-tag-label text-amber">PENDIENTES</span>
+            <span class="kpi-icon-square icon-square-amber">
+              <svg class="kpi-svg" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
+                  d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z"></path>
+              </svg>
+            </span>
+          </span>
+          <span class="kpi-number-row">
+            <span class="kpi-number-val font-mono-sf text-amber">{{ (conteos()?.['PENDIENTES'] ?? 0) | number }}</span>
+            <span class="kpi-meta-badge badge-amber">{{ porcentaje('PENDIENTES') }} del total</span>
+          </span>
+          <span class="kpi-subdesc">En ruta / Planificación</span>
+        </button>
+
+        <!-- Tarjeta 3: Cortes -->
+        <button type="button" [attr.aria-pressed]="vista() === 'CORTE'" class="apple-card-kpi" [class.kpi-active-card]="vista() === 'CORTE'" (click)="cambiar.emit('CORTE')">
+          <span class="kpi-head-row">
+            <span class="kpi-tag-label text-rose">CORTES EFECTIVOS</span>
+            <span class="kpi-icon-square icon-square-rose">
+              <svg class="kpi-svg" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
+                  d="M18.364 18.364A9 9 0 005.636 5.636m12.728 12.728A9 9 0 015.636 5.636m12.728 12.728L5.636 5.636">
+                </path>
+              </svg>
+            </span>
+          </span>
+          <span class="kpi-number-row">
+            <span class="kpi-number-val font-mono-sf text-rose">{{ (conteos()?.['CORTE'] ?? 0) | number }}</span>
+            <span class="kpi-meta-badge badge-rose">{{ porcentaje('CORTE') }} del total</span>
+          </span>
+          <span class="kpi-subdesc">Suministros intervenidos</span>
+        </button>
+
+        <!-- Tarjeta 4: Reposiciones -->
+        <button type="button" [attr.aria-pressed]="vista() === 'REPOSICION'" class="apple-card-kpi" [class.kpi-active-card]="vista() === 'REPOSICION'"
+          (click)="cambiar.emit('REPOSICION')">
+          <span class="kpi-head-row">
+            <span class="kpi-tag-label text-emerald">REPOSICIONES</span>
+            <span class="kpi-icon-square icon-square-emerald">
+              <svg class="kpi-svg" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
+                  d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z"></path>
+              </svg>
+            </span>
+          </span>
+          <span class="kpi-number-row">
+            <span class="kpi-number-val font-mono-sf text-emerald">{{ (conteos()?.['REPOSICION'] ?? 0) | number }}</span>
+            <span class="kpi-meta-badge badge-emerald">{{ porcentaje('REPOSICION') }} del total</span>
+          </span>
+          <span class="kpi-subdesc">Restituciones al cliente</span>
+        </button>
+      </div>
