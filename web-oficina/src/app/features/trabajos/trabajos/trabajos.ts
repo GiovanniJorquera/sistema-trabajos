@@ -1,7 +1,11 @@
-import { Component, OnDestroy, OnInit } from '@angular/core';
+import { Subscription, finalize } from 'rxjs';
+import { AbrirModal } from '../../../shared/abrir-modal.directive';
+import { OficinaLayout } from '../../../shared/oficina-layout';
+import { PanelDespacho } from './panel-despacho';
+import { Component, OnDestroy, OnInit, ChangeDetectorRef, inject } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
-import { Router, RouterLink } from '@angular/router';
+import { Router } from '@angular/router';
 import { TrabajoService } from '../../../core/services/trabajo';
 import {
   AccionResolucionAlerta,
@@ -13,12 +17,14 @@ import { AuthService } from '../../../core/services/auth';
 @Component({
   selector: 'app-trabajos',
   standalone: true,
-  imports: [CommonModule, FormsModule, RouterLink],
+  imports: [CommonModule, FormsModule, OficinaLayout, PanelDespacho, AbrirModal],
   templateUrl: './trabajos.html',
   styleUrls: ['./trabajos.scss']
 })
 export class TrabajosComponent implements OnInit, OnDestroy {
+  private readonly cambio = inject(ChangeDetectorRef);
   vistas = [
+    { clave: 'ALL', etiqueta: 'Todos', color: 'secondary' },
     { clave: 'PENDIENTES', etiqueta: 'Pendientes', color: 'warning' },
     { clave: 'CORTE', etiqueta: 'Cortes', color: 'danger' },
     { clave: 'REPOSICION', etiqueta: 'Reposiciones', color: 'success' },
@@ -37,6 +43,35 @@ export class TrabajosComponent implements OnInit, OnDestroy {
   exportando = false;
   mensajeError = '';
   usuarioActual: any = null;
+
+  busqueda = '';
+  resultado = '';
+  seleccion = new Set<number>();
+  inspeccion: any = null;
+  despacho: number[] = [];
+  mensajeDespacho = '';
+  private consulta?: Subscription;
+  private consultaFoto?: Subscription;
+
+  get puedeDespachar(): boolean { return this.usuarioActual?.rol === 'ADMIN'; }
+  get puedeRevisar(): boolean { return ['ADMIN', 'OFICINA'].includes(this.usuarioActual?.rol); }
+
+  alternarSeleccion(id: number, marcado: boolean): void {
+    if (marcado) this.seleccion.add(id);
+    else this.seleccion.delete(id);
+  }
+
+  iniciarDespacho(): void {
+    this.inspeccion = null;
+    this.despacho = Array.from(this.seleccion);
+  }
+
+  finalizarDespacho(total: number): void {
+    this.despacho = [];
+    this.inspeccion = null;
+    this.mensajeDespacho = total === 1 ? '1 Trabajo actualizado.' : `${total} Trabajos actualizados.`;
+    this.cargarTrabajos();
+  }
 
   filtros = {
     fecha_desde: '',
@@ -71,10 +106,11 @@ export class TrabajosComponent implements OnInit, OnDestroy {
       this.usuarioActual = user;
     });
     this.cargarTrabajos();
-    this.cargarAlertas();
+    if (this.puedeRevisar) this.cargarAlertas();
   }
 
   ngOnDestroy(): void {
+    this.consulta?.unsubscribe();
     this.liberarFotoUrl();
   }
 
@@ -82,15 +118,19 @@ export class TrabajosComponent implements OnInit, OnDestroy {
     this.cargando = true;
     this.mensajeError = '';
 
-    this.trabajoService.obtenerTrabajos({
-      vista: this.vistaActual === 'ALERTAS' ? 'PENDIENTES' : this.vistaActual,
+    this.consulta?.unsubscribe();
+    this.seleccion.clear();
+    this.consulta = this.trabajoService.obtenerTrabajos({
+      vista: this.vistaActual === 'ALL' ? undefined : this.vistaActual === 'ALERTAS' ? 'PENDIENTES' : this.vistaActual,
+      ...(this.busqueda.trim() && { busqueda: this.busqueda.trim() }),
+      ...(this.vistaActual === 'ALL' && this.resultado && { resultado: this.resultado }),
       fecha_desde: this.filtros.fecha_desde || undefined,
       fecha_hasta: this.filtros.fecha_hasta || undefined,
       cuadrilla_id: this.filtros.cuadrilla_id || undefined,
       tipo: this.filtros.tipo || undefined,
       limit: this.limite,
       offset: this.offset
-    }).subscribe({
+    }).pipe(finalize(() => this.cambio.markForCheck())).subscribe({
       next: respuesta => {
         this.cargando = false;
         this.trabajos = respuesta.success ? respuesta.data || [] : [];
@@ -113,7 +153,7 @@ export class TrabajosComponent implements OnInit, OnDestroy {
     this.alertaService.obtenerAlertas({
       estado: this.filtroEstadoAlerta || undefined,
       tipo_alerta: this.filtroTipoAlerta || undefined
-    }).subscribe({
+    }).pipe(finalize(() => this.cambio.markForCheck())).subscribe({
       next: respuesta => {
         this.cargandoAlertas = false;
         this.alertas = respuesta.success ? respuesta.data || [] : [];
@@ -167,6 +207,8 @@ export class TrabajosComponent implements OnInit, OnDestroy {
   }
 
   limpiarFiltros(): void {
+    this.busqueda = '';
+    this.resultado = '';
     this.filtros = { fecha_desde: '', fecha_hasta: '', cuadrilla_id: '', tipo: '' };
     this.filtroEstadoAlerta = 'PENDIENTE';
     this.filtroTipoAlerta = '';
@@ -178,21 +220,23 @@ export class TrabajosComponent implements OnInit, OnDestroy {
     }
   }
 
-  exportarNovedades(): void {
+  exportarNovedades(resumen = false): void {
     this.exportando = true;
     this.mensajeError = '';
 
-    this.trabajoService.exportarNovedades({
+    const filtros = {
       fecha_desde: this.filtros.fecha_desde || undefined,
       fecha_hasta: this.filtros.fecha_hasta || undefined,
       tipo: this.filtros.tipo || undefined
-    }).subscribe({
+    };
+    const peticion = resumen ? this.trabajoService.exportarResumen(filtros) : this.trabajoService.exportarNovedades(filtros);
+    peticion.pipe(finalize(() => this.cambio.markForCheck())).subscribe({
       next: blob => {
         this.exportando = false;
         const url = URL.createObjectURL(blob);
         const enlace = document.createElement('a');
         enlace.href = url;
-        enlace.download = 'novedades-trabajos.xlsx';
+        enlace.download = resumen ? 'resumen-cierres.xlsx' : 'novedades-trabajos.xlsx';
         document.body.appendChild(enlace);
         enlace.click();
         enlace.remove();
@@ -214,7 +258,7 @@ export class TrabajosComponent implements OnInit, OnDestroy {
 
     if (alerta.foto_url) {
       this.cargandoFoto = true;
-      this.alertaService.obtenerFotoEvidencia(alerta.foto_url).subscribe({
+      this.consultaFoto = this.alertaService.obtenerFotoEvidencia(alerta.foto_url).pipe(finalize(() => this.cambio.markForCheck())).subscribe({
         next: blob => {
           this.cargandoFoto = false;
           this.fotoObjectUrl = URL.createObjectURL(blob);
@@ -244,7 +288,7 @@ export class TrabajosComponent implements OnInit, OnDestroy {
       this.alertaSeleccionada.id,
       accion,
       this.observacionSupervisor.trim() || undefined
-    ).subscribe({
+    ).pipe(finalize(() => this.cambio.markForCheck())).subscribe({
       next: () => {
         this.resolviendoAlerta = false;
         this.cerrarPanelAlerta();
@@ -271,6 +315,8 @@ export class TrabajosComponent implements OnInit, OnDestroy {
   }
 
   private liberarFotoUrl(): void {
+    this.consultaFoto?.unsubscribe();
+    this.cargandoFoto = false;
     if (this.fotoObjectUrl) {
       URL.revokeObjectURL(this.fotoObjectUrl);
       this.fotoObjectUrl = null;

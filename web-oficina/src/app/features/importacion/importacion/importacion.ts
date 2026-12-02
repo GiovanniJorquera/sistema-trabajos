@@ -1,4 +1,4 @@
-import { Component } from '@angular/core';
+import { Component, ChangeDetectorRef, inject } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { Router } from '@angular/router';
@@ -14,6 +14,7 @@ import { AuthService } from '../../../core/services/auth';
   styleUrls: ['./importacion.scss']
 })
 export class ImportacionComponent {
+  private readonly cambio = inject(ChangeDetectorRef);
   archivoSeleccionado: File | null = null;
   cargando: boolean = false;
   mensajeExito: string = '';
@@ -66,6 +67,7 @@ export class ImportacionComponent {
     ).pipe(
       finalize(() => {
         this.cargando = false;
+        this.cambio.markForCheck();
       })
     ).subscribe({
       next: (respuesta) => {

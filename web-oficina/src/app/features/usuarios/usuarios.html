@@ -1,0 +1,184 @@
+<app-oficina-layout [usuario]="usuarioActual?.nombre_usuario" [rol]="usuarioActual?.rol" (salir)="cerrarSesion()">
+  <main class="app-main">
+    <header class="page-header">
+      <div>
+        <span class="eyebrow">CONTROL DE ACCESO</span>
+        <h1 class="page-title">Gestión de Usuarios</h1>
+      </div>
+      <div>
+        <button type="button" class="btn btn-primary" (click)="abrirModalCrear()">
+          + Crear Usuario
+        </button>
+      </div>
+    </header>
+
+    <!-- Alerta de Notificación -->
+    <div *ngIf="mensaje && !modalAbierto" class="alert alert-dismissible" [class]="'alert-' + tipoMensaje" role="status">
+      {{ mensaje }}
+    </div>
+
+    <!-- Barra de Filtros de Usuarios -->
+    <section class="toolbar-card">
+      <div class="search-box">
+        <span class="search-icon">🔍</span>
+        <input
+          type="text"
+          aria-label="Buscar usuarios" placeholder="Buscar por nombre de usuario, técnico o cuadrilla..."
+          [(ngModel)]="filtroTexto">
+      </div>
+      <div class="role-filter">
+        <label>Rol:</label>
+        <select aria-label="Filtrar por rol" [(ngModel)]="filtroRol">
+          <option value="">Todos los roles</option>
+          <option *ngFor="let r of rolesDisponibles" [value]="r.valor">{{ r.etiqueta }}</option>
+        </select>
+      </div>
+    </section>
+
+    <!-- Tabla de Usuarios -->
+    <div class="table-card">
+      <div *ngIf="cargando" class="loading-state">
+        <div class="spinner-border text-primary spinner-border-sm" role="status"></div>
+        <span>Cargando lista de usuarios...</span>
+      </div>
+
+      <div *ngIf="!cargando && usuariosFiltrados.length === 0" class="empty-state">
+        <p>No se encontraron usuarios registrados.</p>
+      </div>
+
+      <div *ngIf="!cargando && usuariosFiltrados.length > 0" class="table-responsive">
+        <table class="users-table">
+          <thead>
+            <tr>
+              <th>ID</th>
+              <th>USUARIO</th>
+              <th>ROL</th>
+              <th>PERSONAL / CUADRILLA ASOCIADA</th>
+              <th>ESTADO</th>
+              <th>FECHA ALTA</th>
+              <th class="text-end">ACCIONES</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr *ngFor="let u of usuariosFiltrados">
+              <td><strong>#{{ u.id }}</strong></td>
+              <td>
+                <span class="user-login">{{ u.nombre_usuario }}</span>
+              </td>
+              <td>
+                <span class="role-pill" [class]="'role-' + u.rol.toLowerCase()">
+                  {{ u.rol }}
+                </span>
+              </td>
+              <td>
+                <div *ngIf="u.trabajador_nombre">
+                  <strong>{{ u.trabajador_nombre }}</strong>
+                  <small class="d-block text-muted" *ngIf="u.cuadrilla_nombre">
+                    Cuadrilla: {{ u.cuadrilla_nombre }}
+                  </small>
+                </div>
+                <span *ngIf="!u.trabajador_nombre" class="text-muted fst-italic">Sin trabajador vinculado</span>
+              </td>
+              <td>
+                <span class="status-badge" [class.badge-active]="u.activo" [class.badge-inactive]="!u.activo">
+                  {{ u.activo ? 'ACTIVO' : 'INACTIVO' }}
+                </span>
+              </td>
+              <td>{{ u.created_at | date:'dd/MM/yyyy HH:mm' }}</td>
+              <td class="text-end">
+                <button type="button" class="btn btn-outline-secondary btn-sm me-1" (click)="abrirModalEditar(u)">
+                  Editar
+                </button>
+                <button
+                  type="button"
+                  class="btn btn-sm"
+                  [class.btn-outline-danger]="u.activo"
+                  [class.btn-outline-success]="!u.activo"
+                  [disabled]="guardando || u.id === usuarioActual?.id" (click)="toggleEstado(u)">
+                  {{ u.activo ? 'Desactivar' : 'Activar' }}
+                </button>
+              </td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </main>
+
+  <!-- Modal / Drawer de Creación y Edición -->
+  <dialog #editor class="modal-drawer" aria-labelledby="usuario-titulo" (cancel)="cancelarEdicion($event)" (close)="modalAbierto = false">
+    <div class="modal-header">
+      <h3 id="usuario-titulo">{{ editando ? 'Editar Usuario' : 'Nuevo Usuario' }}</h3>
+      <button type="button" class="close-btn" [disabled]="guardando" (click)="cerrarModal()">✕</button>
+    </div>
+
+    <p *ngIf="mensaje && tipoMensaje === 'danger'" role="alert" class="alert alert-danger">{{ mensaje }}</p>
+    <form class="modal-body" (ngSubmit)="guardarUsuario()">
+      <div class="form-group mb-3">
+        <label>Nombre de Usuario / Correo <span class="text-danger">*</span></label>
+        <input
+          type="text"
+          class="form-control"
+          placeholder="ej. juan.contador@oficina.cl"
+          [(ngModel)]="formData.nombre_usuario"
+          name="nombre_usuario"
+          required>
+      </div>
+
+      <div class="form-group mb-3">
+        <label>Rol en el Sistema <span class="text-danger">*</span></label>
+        <select class="form-select" [(ngModel)]="formData.rol" name="rol" required>
+          <option *ngFor="let r of rolesDisponibles" [value]="r.valor">
+            {{ r.etiqueta }}
+          </option>
+        </select>
+        <small class="form-text text-muted" *ngIf="formData.rol === 'CONTADOR'">
+          El Contador puede consultar Trabajos.
+        </small>
+        <small class="form-text text-muted" *ngIf="formData.rol === 'ADMIN'">
+          El Administrador tiene control total sobre usuarios, importaciones y trabajos.
+        </small>
+      </div>
+
+      <!-- Selector de trabajador (visible si rol es TRABAJADOR) -->
+      <div class="form-group mb-3" *ngIf="formData.rol === 'TRABAJADOR'">
+        <label>Técnico de Terreno Asociado</label>
+        <select class="form-select" [(ngModel)]="formData.trabajador_id" name="trabajador_id" required>
+          <option [ngValue]="null">-- Seleccionar trabajador --</option>
+          <option *ngFor="let t of trabajadores" [ngValue]="t.id">
+            {{ t.nombre }} {{ t.codigo ? '(' + t.codigo + ')' : '' }} - {{ t.cuadrilla || 'Sin cuadrilla' }}
+          </option>
+        </select>
+        <small class="form-text text-muted">Permite sincronizar las órdenes que atiende en la app móvil.</small>
+      </div>
+
+      <div class="form-group mb-3">
+        <label>
+          {{ editando ? 'Nueva Contraseña (dejar en blanco para conservar actual)' : 'Contraseña' }}
+          <span class="text-danger" *ngIf="!editando">*</span>
+        </label>
+        <input
+          type="password"
+          class="form-control"
+          autocomplete="new-password" placeholder="••••••••"
+          [(ngModel)]="formData.password"
+          name="password">
+      </div>
+
+      <div class="form-check form-switch mb-4">
+        <input
+          class="form-check-input"
+          type="checkbox"
+          id="activoSwitch"
+          [(ngModel)]="formData.activo"
+          name="activo">
+        <label class="form-check-label" for="activoSwitch">Cuenta activa para inicio de sesión</label>
+      </div>
+
+      <div class="modal-footer">
+        <button type="button" class="btn btn-outline-secondary" [disabled]="guardando" (click)="cerrarModal()">Cancelar</button>
+        <button type="submit" class="btn btn-primary" [disabled]="guardando">{{ editando ? 'Actualizar Usuario' : 'Guardar Usuario' }}</button>
+      </div>
+    </form>
+  </dialog>
+</app-oficina-layout>

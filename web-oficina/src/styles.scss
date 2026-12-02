@@ -1,1 +1,34 @@
-/* You can add global styles to this file, and also import other style files */
+/* Apple HIG tokens recovered from 6612752. Components opt in to using them. */
+:root {
+  --apple-font: -apple-system, BlinkMacSystemFont, "SF Pro Display", "SF Pro Text", "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+  --apple-mono: "SF Mono", Menlo, Monaco, Consolas, "Liberation Mono", monospace;
+
+  --apple-blue: #007aff;
+  --apple-blue-hover: #0066d6;
+  --apple-blue-subtle: rgba(0, 122, 255, 0.1);
+  --apple-green: #34c759;
+  --apple-green-subtle: rgba(52, 199, 89, 0.12);
+  --apple-amber: #ff9500;
+  --apple-amber-subtle: rgba(255, 149, 0, 0.12);
+  --apple-red: #ff3b30;
+  --apple-red-subtle: rgba(255, 59, 48, 0.12);
+  --apple-gray: #8e8e93;
+  --apple-gray-subtle: rgba(142, 142, 147, 0.12);
+
+  --apple-canvas-bg: #f2f2f7;
+  --apple-surface-bg: rgba(255, 255, 255, 0.85);
+  --apple-border: rgba(0, 0, 0, 0.08);
+  --apple-border-subtle: rgba(0, 0, 0, 0.04);
+  --apple-text-primary: #1c1c1e;
+  --apple-text-secondary: #636366;
+  --apple-text-tertiary: #8e8e93;
+  --apple-text-quaternary: #aeaeb2;
+
+  --apple-shadow-sm: 0 1px 3px rgba(0, 0, 0, 0.04), 0 1px 2px rgba(0, 0, 0, 0.02);
+  --apple-shadow-md: 0 4px 16px -2px rgba(0, 0, 0, 0.06), 0 2px 6px -1px rgba(0, 0, 0, 0.02);
+  --apple-shadow-lg: 0 12px 32px -4px rgba(0, 0, 0, 0.1), 0 4px 12px -2px rgba(0, 0, 0, 0.04);
+  --apple-card-radius: 16px;
+  --apple-pill-radius: 999px;
+  --apple-spring: cubic-bezier(0.16, 1, 0.3, 1);
+  --apple-focus-ring: 0 0 0 3px rgba(0, 122, 255, 0.2);
+}

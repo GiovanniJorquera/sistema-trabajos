@@ -1,0 +1,21 @@
+.app-main { max-width: 1400px; margin: auto; padding: clamp(12px, 3vw, 32px); }
+.page-header, .toolbar-card, .modal-header, .modal-footer { display: flex; align-items: center; flex-wrap: wrap; gap: 12px; justify-content: space-between; }
+.page-header { margin-bottom: 16px; }
+.page-title { font-size: 1.5rem; font-weight: 700; margin: 0; }
+.eyebrow { font-size: .75rem; letter-spacing: .06em; font-weight: 700; color: var(--apple-text-secondary); }
+.toolbar-card, .table-card, .crew-card { padding: 14px; margin-bottom: 16px; background: var(--apple-surface-bg); border: 1px solid var(--apple-border); border-radius: var(--apple-card-radius); box-shadow: var(--apple-shadow-sm); }
+.search-box { flex: 1 1 16rem; }
+.search-box input { width: 100%; }
+input:not([type=checkbox]), select { border: 1px solid var(--apple-gray); border-radius: 8px; padding: 6px 10px; background: white; color: inherit; }
+:host :focus-visible { outline: 2px solid var(--apple-blue-hover); outline-offset: 2px; }
+.users-table { width: 100%; }
+.users-table :is(th, td) { padding: 9px; border-bottom: 1px solid var(--apple-border); }
+.users-table th { font-size: .75rem; background: var(--apple-canvas-bg); color: var(--apple-text-secondary); }
+.role-pill, .status-pill, .badge { display: inline-block; border-radius: var(--apple-pill-radius); padding: 4px 8px; background: var(--apple-gray-subtle); color: var(--apple-text-primary); }
+.modal-drawer { width: min(500px, calc(100% - 24px)); max-height: 90dvh; border: 1px solid var(--apple-border); border-radius: 22px; box-shadow: var(--apple-shadow-lg); padding: 18px; }
+.modal-drawer::backdrop { background: rgba(0, 0, 0, .38); }
+.modal-header, .modal-footer { border-color: var(--apple-border); padding: 8px 0; }
+.modal-body { padding: 12px 0 0; }
+.form-group label { display: block; margin-bottom: 4px; }
+.close-btn { background: var(--apple-canvas-bg); border: 0; border-radius: 8px; padding: 5px 10px; }
+.crew-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 260px), 1fr)); gap: 14px; }
