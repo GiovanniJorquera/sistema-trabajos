@@ -1,5 +1,5 @@
 const pool = require("../config/database");
-const { guardarFotoEvidencia } = require("../services/evidencias.service");
+const { guardarFotoEvidencia, retirarFotoEvidencia } = require("../services/evidencias.service");
 
 const RESULTADOS_VALIDOS = new Set(["COMPLETADO", "FALLIDO", "PENDIENTE", "POR_REVISAR"]);
 
@@ -42,6 +42,7 @@ async function cerrarTrabajoTerreno(req, res) {
     const payload = parsearPayloadCierre(req.body);
     const clientEventId = String(payload.client_event_id || "").trim();
     const gpsLat = Number(payload.gps_lat);
+    const coordenada = valor => (typeof valor === "number" || typeof valor === "string") && String(valor).trim() !== "";
     const gpsLng = Number(payload.gps_lng);
 
     if (!req.file || !req.file.buffer || req.file.buffer.length === 0) {
@@ -52,12 +53,9 @@ async function cerrarTrabajoTerreno(req, res) {
     }
 
     if (
-        payload.gps_lat === undefined ||
-        payload.gps_lng === undefined ||
-        payload.gps_lat === "" ||
-        payload.gps_lng === "" ||
-        !Number.isFinite(gpsLat) ||
-        !Number.isFinite(gpsLng)
+        !coordenada(payload.gps_lat) || !coordenada(payload.gps_lng) ||
+        !Number.isFinite(gpsLat) || !Number.isFinite(gpsLng) ||
+        Math.abs(gpsLat) > 90 || Math.abs(gpsLng) > 180
     ) {
         return res.status(400).json({
             success: false,
@@ -65,10 +63,14 @@ async function cerrarTrabajoTerreno(req, res) {
         });
     }
 
-    if (!clientEventId) {
+    if (req.file.buffer[0] !== 0xff || req.file.buffer[1] !== 0xd8 || req.file.buffer[2] !== 0xff) {
+        return res.status(400).json({ success: false, message: "La Evidencia debe ser una imagen JPEG" });
+    }
+
+    if (!clientEventId || clientEventId.length > 64) {
         return res.status(400).json({
             success: false,
-            message: "El identificador client_event_id es obligatorio"
+            message: "El identificador client_event_id debe tener entre 1 y 64 caracteres"
         });
     }
 
@@ -89,12 +91,14 @@ async function cerrarTrabajoTerreno(req, res) {
     }
 
     let connection;
+    let fotoUrl;
+    let confirmacionIniciada = false;
     try {
         connection = await pool.getConnection();
         await connection.beginTransaction();
 
         const [trabajos] = await connection.execute(
-            "SELECT id, tipo, medidor, accion, resultado, trabajador_id, cuadrilla_id, observacion FROM trabajos WHERE id = ? LIMIT 1",
+            "SELECT id, tipo, medidor, accion, resultado, trabajador_id, cuadrilla_id, observacion FROM trabajos WHERE id = ? LIMIT 1 FOR UPDATE",
             [trabajoId]
         );
 
@@ -107,13 +111,23 @@ async function cerrarTrabajoTerreno(req, res) {
         }
 
         const trabajo = trabajos[0];
+        const { rol, trabajador_id, cuadrilla_id } = req.usuario;
+        if (rol === "TRABAJADOR" && (!trabajador_id ||
+            (trabajo.trabajador_id !== trabajador_id && (!cuadrilla_id || trabajo.cuadrilla_id !== cuadrilla_id)))) {
+            await connection.rollback();
+            return res.status(403).json({ success: false, message: "El Trabajo está fuera de tu ruta y Cuadrilla" });
+        }
 
         const [existentes] = await connection.execute(
-            "SELECT id, trabajo_id, foto_url FROM lecturas_ocr WHERE client_event_id = ? LIMIT 1",
+            "SELECT id, trabajo_id, foto_url FROM lecturas_ocr WHERE client_event_id = ? LIMIT 1 FOR UPDATE",
             [clientEventId]
         );
 
         if (existentes.length > 0) {
+            if (existentes[0].trabajo_id !== trabajoId) {
+                await connection.rollback();
+                return res.status(409).json({ success: false, message: "El evento corresponde a otro Trabajo" });
+            }
             await connection.commit();
             return res.status(200).json({
                 success: true,
@@ -124,7 +138,7 @@ async function cerrarTrabajoTerreno(req, res) {
             });
         }
 
-        const fotoUrl = await guardarFotoEvidencia({
+        fotoUrl = await guardarFotoEvidencia({
             buffer: req.file.buffer,
             trabajoId,
             cerradoEnDate: fechaParsed.fecha
@@ -214,6 +228,7 @@ async function cerrarTrabajoTerreno(req, res) {
             }
         }
 
+        confirmacionIniciada = true;
         await connection.commit();
 
         return res.status(200).json({
@@ -226,9 +241,12 @@ async function cerrarTrabajoTerreno(req, res) {
         });
     } catch (error) {
         if (connection) {
-            await connection.rollback().catch(() => {});
+            const revertido = await connection.rollback().then(() => true, () => false);
+            if (revertido && !confirmacionIniciada && fotoUrl) {
+                await retirarFotoEvidencia(fotoUrl).catch(error => console.error("No se pudo retirar la Evidencia sin Cierre", error.code));
+            }
         }
-        console.error("Error al cerrar trabajo en terreno:", error);
+        console.error("Error al cerrar trabajo en terreno", error.code);
         return res.status(500).json({
             success: false,
             message: "Error interno al registrar el cierre"

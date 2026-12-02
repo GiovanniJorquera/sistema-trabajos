@@ -119,6 +119,27 @@ describe("Alertas de discrepancia y exportación .xlsx", () => {
         assert.equal(resTrabajador.status, 403);
     });
 
+    it("no vuelve a resolver una Alerta que ya fue atendida", async () => {
+        let revertido = false;
+        pool.getConnection = async () => ({
+            beginTransaction: async () => {},
+            execute: async sql => {
+                assert.match(sql, /FOR UPDATE/);
+                return [[{ id: 12, trabajo_id: 50, tipo_alerta: "MEDIDOR_DISCREPANTE", estado: "RESUELTA" }]];
+            },
+            rollback: async () => { revertido = true; },
+            release: () => {}
+        });
+        const token = jwt.sign({ id: 1, rol: "ADMIN" }, process.env.JWT_SECRET);
+        const respuesta = await fetch(`${baseUrl}/api/alertas/12/resolver`, {
+            method: "POST",
+            headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
+            body: JSON.stringify({ accion: "APROBAR_MEDIDOR" })
+        });
+        assert.equal(respuesta.status, 409);
+        assert.equal(revertido, true);
+    });
+
     it("POST /api/alertas/:id/resolver ejecuta APROBAR_MEDIDOR, DESCARTAR, MANTENER_TERRENO, ACEPTAR_EXCEL y REABRIR_TRABAJO con historial_cambios", async () => {
         let alertaActual;
         const mockConn = {

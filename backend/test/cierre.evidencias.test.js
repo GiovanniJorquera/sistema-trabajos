@@ -125,6 +125,29 @@ describe("POST /api/trabajos/:id/cierre y GET /api/evidencias", () => {
         pool.getConnection = async () => fakeConn;
     }
 
+    it("rechaza un Cierre fuera de la ruta y la Cuadrilla autenticada", async () => {
+        instalarFakeCierrePool();
+        const res = await enviarCierre({
+            baseUrl, token: crearTokenTrabajador({ cuadrilla_id: 9 }), trabajoId: 101,
+            campos: { client_event_id: "fuera-de-alcance", gps_lat: -33, gps_lng: -70 }
+        });
+        assert.equal(res.status, 403);
+        assert.ok(queries.some(q => q.sql.includes("FOR UPDATE")));
+        assert.ok(!queries.some(q => q.sql.includes("INSERT")));
+        assert.deepEqual(fs.readdirSync(tempUploadsDir), []);
+    });
+
+    it("rechaza reutilizar el mismo evento en otro Trabajo", async () => {
+        instalarFakeCierrePool({ lecturaExistente: { id: 501, trabajo_id: 102, foto_url: "ruta-nunca-devuelta.jpg" } });
+        const res = await enviarCierre({
+            baseUrl, token: crearTokenTrabajador(), trabajoId: 101,
+            campos: { client_event_id: "otro-trabajo", gps_lat: -33, gps_lng: -70 }
+        });
+        assert.equal(res.status, 409);
+        assert.equal(res.body.foto_url, undefined);
+        assert.ok(!queries.some(q => q.sql.includes("INSERT")));
+    });
+
     it("cierra trabajo exitosamente, guarda foto en UPLOADS_DIR/YYYYMM, inserta lecturas_ocr y actualiza trabajos con origen_cierre ANDROID", async () => {
         instalarFakeCierrePool();
         const token = crearTokenTrabajador({ id: 10, trabajador_id: 7, cuadrilla_id: 3 });

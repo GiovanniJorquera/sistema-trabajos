@@ -1,10 +1,11 @@
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { Subscription, catchError, finalize, forkJoin, of } from 'rxjs';
 import { AbrirModal } from '../../../shared/abrir-modal.directive';
 import { OficinaLayout } from '../../../shared/oficina-layout';
 import { TrabajosKpi } from './trabajos-kpi';
 import { TrabajoOficina, TrabajosTabla, permiteDespacho } from './trabajos-tabla';
 import { PanelDespacho } from './panel-despacho';
-import { Component, OnDestroy, OnInit, ChangeDetectorRef, inject } from '@angular/core';
+import { Component, OnDestroy, OnInit, ChangeDetectorRef, DestroyRef, inject } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { Router } from '@angular/router';
@@ -53,6 +54,8 @@ export class TrabajosComponent implements OnInit, OnDestroy {
   cuadrillas: CuadrillaCarga[] | null = null;
   apiDisponible: boolean | null = null;
   private consultaCuadrillas?: Subscription;
+  private readonly destroy = inject(DestroyRef);
+  private consultaAlertas?: Subscription;
   private activadorInspector: HTMLElement | null = null;
   despacho: number[] = [];
   mensajeDespacho = '';
@@ -178,7 +181,7 @@ export class TrabajosComponent implements OnInit, OnDestroy {
   ) {}
 
   ngOnInit(): void {
-    this.authService.usuarioActual$.subscribe(user => {
+    this.authService.usuarioActual$.pipe(takeUntilDestroyed(this.destroy)).subscribe(user => {
       this.usuarioActual = user;
     });
     this.cargarTrabajos();
@@ -187,6 +190,7 @@ export class TrabajosComponent implements OnInit, OnDestroy {
   }
 
   ngOnDestroy(): void {
+    this.consultaAlertas?.unsubscribe();
     this.consultaCuadrillas?.unsubscribe();
     this.consulta?.unsubscribe();
     this.liberarFotoUrl();
@@ -231,7 +235,8 @@ export class TrabajosComponent implements OnInit, OnDestroy {
 
   cargarAlertas(): void {
     this.cargandoAlertas = true;
-    this.alertaService.obtenerAlertas({
+    this.consultaAlertas?.unsubscribe();
+    this.consultaAlertas = this.alertaService.obtenerAlertas({
       estado: this.filtroEstadoAlerta || undefined,
       tipo_alerta: this.filtroTipoAlerta || undefined
     }).pipe(finalize(() => this.cambio.markForCheck())).subscribe({

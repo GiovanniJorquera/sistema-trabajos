@@ -232,4 +232,20 @@ class CierreSyncProcessorTest {
             fotoGood.delete()
         }
     }
+    @Test
+    fun `el servidor debe confirmar el mismo trabajo antes de retirar la evidencia`() = runTest {
+        val foto = createTempPhoto()
+        try {
+            val item = crearCierrePendiente(fotoPath = foto.absolutePath)
+            for (respuesta in listOf(null, CierreResponse(success = true, trabajoId = item.trabajoId + 1))) {
+                val cola = FakeQueueStore(listOf(item))
+                val api = FakeSyncApiService { _, _, _ -> Response.success(respuesta) }
+                assertEquals(SyncOutcome.RETRY, CierreSyncProcessor(cola, api).syncPending())
+                assertEquals(listOf(item), cola.getPendingSync())
+                assertTrue(foto.exists())
+            }
+        } finally {
+            foto.delete()
+        }
+    }
 }

@@ -32,7 +32,12 @@ async function guardarFotoEvidencia({ buffer, trabajoId, cerradoEnDate }) {
     return `${periodo}/${nombreArchivo}`;
 }
 
+function retirarFotoEvidencia(fotoUrl) {
+    return fs.promises.unlink(path.join(getUploadsDir(), fotoUrl));
+}
+
 module.exports = {
+    retirarFotoEvidencia,
     getUploadsDir,
     obtenerPeriodoYYYYMM,
     guardarFotoEvidencia
