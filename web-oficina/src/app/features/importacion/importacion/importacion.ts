@@ -17,11 +17,7 @@ const METRICAS: { etiqueta: string; campo: keyof ResumenImportacion; alternativo
   { etiqueta: 'Actualizados', campo: 'actualizados' },
   { etiqueta: 'Cierres Android protegidos', campo: 'protegidos' },
   { etiqueta: 'Filas rechazadas', campo: 'registros_error' },
-  { etiqueta: 'Filas válidas con observación', campo: 'observaciones' },
-  { etiqueta: 'Completados', campo: 'completados' },
-  { etiqueta: 'Fallidos', campo: 'fallidos' },
-  { etiqueta: 'Pendientes', campo: 'pendientes' },
-  { etiqueta: 'Por revisar', campo: 'por_revisar' }
+  { etiqueta: 'Filas válidas con observación', campo: 'observaciones' }
 ];
 
 @Component({

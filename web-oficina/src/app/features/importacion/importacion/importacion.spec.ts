@@ -19,7 +19,8 @@ describe('ImportacionComponent', () => {
       success: true,
       resumen: {
         registros_validos: 2,
-        registros_error: 1
+        registros_error: 1,
+        completados: 3
       }
     });
 
@@ -54,6 +55,7 @@ describe('ImportacionComponent', () => {
     expect(notification.textContent).toContain('2 registros válidos');
     expect(notification.textContent).toContain('1 fila con error');
     expect(notification.classList).toContain('alert-warning');
+    expect(component.metricas.map(m => m.etiqueta)).not.toContain('Completados');
     expect(component.cargando).toBe(false);
   });
 
