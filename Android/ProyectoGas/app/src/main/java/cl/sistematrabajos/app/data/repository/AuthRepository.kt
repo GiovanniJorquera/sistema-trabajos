@@ -54,7 +54,7 @@ class AuthRepository(
     }
 
     suspend fun loginDemo(): NetworkResult<Boolean> {
-        if (!BuildConfig.DEBUG) {
+        if (!BuildConfig.DEBUG || BuildConfig.CAPSTONE_LOCAL) {
             return NetworkResult.Error("Modo demo disponible solo en compilación debug")
         }
         tokenManager.saveSession(

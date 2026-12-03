@@ -4,10 +4,13 @@ plugins {
     alias(libs.plugins.ksp)
 }
 
+val capstoneLocal = providers.gradleProperty("sistemaTrabajosDemo").map(String::toBoolean).orElse(false).get()
 val apiBaseUrl = providers.gradleProperty("sistemaTrabajosApiUrl")
     .orElse("https://api-sistema-trabajos.onrender.com/").get()
-require(Regex("""https://[A-Za-z0-9.-]+(?::[0-9]+)?/(?:[A-Za-z0-9/_-]+/)?""").matches(apiBaseUrl)) {
-    "sistemaTrabajosApiUrl debe ser una URL HTTPS que termine en /"
+val apiHttps = Regex("""https://[A-Za-z0-9.-]+(?::[0-9]+)?/(?:[A-Za-z0-9/_-]+/)?""")
+val apiCapstone = Regex("""http://127\.0\.0\.1:[0-9]+/""")
+require(if (capstoneLocal) apiCapstone.matches(apiBaseUrl) else apiHttps.matches(apiBaseUrl)) {
+    "Usa una URL HTTPS o, para el APK Capstone, http://127.0.0.1:puerto/"
 }
 
 android {
@@ -23,12 +26,25 @@ android {
         versionCode = 1
         versionName = "1.0"
         buildConfigField("String", "API_BASE_URL", "\"$apiBaseUrl\"")
+        buildConfigField("boolean", "CAPSTONE_LOCAL", capstoneLocal.toString())
 
+        manifestPlaceholders["androidAppLabel"] = "@string/app_name"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
 
     buildTypes {
+        debug {
+            if (capstoneLocal) {
+                applicationIdSuffix = ".capstone"
+                versionNameSuffix = "-capstone"
+                manifestPlaceholders["androidAppLabel"] = "Sistema Trabajos Capstone"
+            }
+        }
         release {
+            if (capstoneLocal) {
+                buildConfigField("String", "API_BASE_URL", "\"https://api-sistema-trabajos.onrender.com/\"")
+                buildConfigField("boolean", "CAPSTONE_LOCAL", "false")
+            }
             isMinifyEnabled = true
             isShrinkResources = true
             proguardFiles(
