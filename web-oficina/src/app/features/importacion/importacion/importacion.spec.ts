@@ -96,7 +96,7 @@ describe('ImportacionComponent', () => {
   it('rechaza una selección vacía y permite reemplazarla', () => {
     component.elegirArchivos([new File([], 'vacia.xlsx')]);
     expect(component.archivoSeleccionado).toBeNull();
-    expect(component.mensajeError).toContain('100 MiB');
+    expect(component.mensajeError).toContain('25 MiB');
     component.elegirArchivos([new File(['datos'], 'valida.xls')]);
     expect(component.archivoSeleccionado?.name).toBe('valida.xls');
   });
