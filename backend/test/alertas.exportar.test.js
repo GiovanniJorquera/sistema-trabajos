@@ -339,8 +339,9 @@ describe("Alertas de discrepancia y exportación .xlsx", () => {
 
         const exportQuery = queries.find((q) => q.sql.includes("FROM trabajos t"));
         assert.ok(exportQuery);
-        assert.match(exportQuery.sql, /t\.fecha >= \?/);
-        assert.match(exportQuery.sql, /t\.fecha <= \?/);
+        assert.match(exportQuery.sql, /DATE_ADD\('1899-12-30', INTERVAL CAST\(t\.fecha AS UNSIGNED\) DAY\)/);
+        assert.match(exportQuery.sql, /ELSE t\.fecha END\) >= \?/);
+        assert.match(exportQuery.sql, /ELSE t\.fecha END\) <= \?/);
         assert.match(exportQuery.sql, /t\.tipo = \?/);
         assert.deepEqual(exportQuery.params, ["2026-11-01", "2026-11-30", "CORTE"]);
     });

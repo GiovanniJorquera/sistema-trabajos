@@ -23,6 +23,14 @@ app.use(cors({
     allowedHeaders: ["Content-Type", "Authorization"]
 }));
 app.disable("x-powered-by");
+if (process.env.DB_READ_ONLY === "true") {
+    app.use((req, res, next) => {
+        const permiteConsulta = ["GET", "HEAD", "OPTIONS"].includes(req.method);
+        const login = req.method === "POST" && req.path === "/api/auth/login";
+        if (permiteConsulta || login) return next();
+        res.status(405).json({ success: false, message: "El entorno está habilitado para consulta. Las operaciones de escritura están suspendidas." });
+    });
+}
 app.use(express.json({ limit: "1mb" }));
 app.use(express.urlencoded({ limit: "1mb", extended: false, parameterLimit: 5000 }));
 
