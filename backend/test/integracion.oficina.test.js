@@ -22,7 +22,10 @@ describe("Integración de Oficina", () => {
         adminVigente = true;
         pool.query = async () => { throw new Error("Consulta imprevista"); };
         pool.getConnection = async () => { throw new Error("Conexión imprevista"); };
-        pool.execute = async () => { throw new Error("Consulta preparada imprevista"); };
+        pool.execute = async sql => {
+            assert.match(sql, /information_schema\.COLUMNS/);
+            return [[{ tabla: "cuadrillas", columna: "lider_id" }]];
+        };
         server = http.createServer(app);
         await new Promise((resolve, reject) => {
             server.once("error", reject);
@@ -137,6 +140,61 @@ describe("Integración de Oficina", () => {
         const resp = await pedir("/administracion/cuadrillas/7", "ADMIN", "PUT", { nombre: "Norte", activa: true, lider_id: 3 });
         assert.equal(resp.status, 409);
         assert.deepEqual(consultas, ["rollback", "release"]);
+    });
+
+    test("consulta líderes del esquema existente en modo de escritura sin ampliar el acceso", async () => {
+        assert.notEqual(process.env.DB_READ_ONLY, "true");
+        pool.query = async sql => {
+            assert.match(sql, /c\.lider_id AS lider_id/);
+            assert.doesNotMatch(sql, /cuadrilla_lideres/);
+            return [[{ id: 7, activa: 1, nombre: "Norte", lider_id: 3, lider_nombre: "Personal" }]];
+        };
+        assert.equal((await pedir("/administracion/cuadrillas", "OFICINA")).status, 403);
+        const resp = await pedir("/administracion/cuadrillas");
+        assert.equal(resp.status, 200);
+        assert.equal((await resp.json()).data[0].lider_id, 3);
+    });
+
+    test("protege a un líder existente al mover un trabajador del esquema anterior", async () => {
+        pool.getConnection = async () => ({
+            beginTransaction: async () => {},
+            execute: async (sql, params) => {
+                if (sql.startsWith("SELECT cuadrilla_id FROM trabajadores")) return [[{ cuadrilla_id: 7 }]];
+                assert.match(sql, /FROM cuadrillas WHERE lider_id = \? LIMIT 1 FOR UPDATE/);
+                assert.deepEqual(params, [3]);
+                return [[{ id: 7 }]];
+            },
+            rollback: async () => consultas.push("rollback"),
+            release: () => consultas.push("release")
+        });
+        const resp = await pedir("/administracion/trabajadores/3/cuadrilla", "ADMIN", "PUT", { cuadrilla_id: null });
+        assert.equal(resp.status, 409);
+        assert.deepEqual(consultas, ["rollback", "release"]);
+    });
+
+    test("correlaciona el error administrativo sin registrar el mensaje privado ni la URL de la solicitud", async t => {
+        const privado = "clave-secreta-de-prueba";
+        const error = Object.assign(new Error(privado), {
+            code: "ER_NO_SUCH_TABLE", errno: 1146, sqlState: "42S02", sql: privado, status: 500
+        });
+        pool.query = async () => { throw error; };
+        const log = t.mock.method(console, "error", () => {});
+        const resp = await pedir(`/administracion/cuadrillas?token=${privado}`);
+        assert.equal(resp.status, 500);
+        assert.deepEqual(await resp.json(), { success: false, message: "No se pudo completar la operación" });
+        assert.equal(log.mock.callCount(), 1);
+        const [linea] = log.mock.calls[0].arguments;
+        assert.ok(!linea.includes(privado));
+        const registro = JSON.parse(linea);
+        assert.match(registro.solicitud, /^[0-9a-f-]{36}$/);
+        assert.equal(registro.solicitud, resp.headers.get("x-request-id"));
+        assert.equal(registro.metodo, "GET");
+        assert.equal(registro.ruta, "/api/administracion/cuadrillas");
+        assert.equal(registro.controlador, "administracion.listarCuadrillas");
+        assert.equal(registro.codigo, "ER_NO_SUCH_TABLE");
+        assert.equal(registro.errno, 1146);
+        assert.equal(registro.estadoSql, "42S02");
+        assert.match(registro.detalle, /tabla que no existe/);
     });
 
     test("exporta un resumen real agrupado por fecha de Cierre y Resultado", async () => {

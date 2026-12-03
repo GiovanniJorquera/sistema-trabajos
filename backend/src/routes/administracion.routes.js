@@ -5,11 +5,14 @@ const { origenLiderCuadrilla } = require("../services/esquema-consulta.service")
 const admin = require("../middleware/admin.middleware");
 const { roles } = require("../middleware/permisos");
 const { crearUsuario } = require("../services/usuarios.service");
+const { registrarErrorInterno } = require("../middleware/errores-internos");
 const router = express.Router();
 const idValido = id => Number.isSafeInteger(id) && id > 0;
 
+class ErrorAdministrativo extends Error {}
+
 function exigir(condicion, status, message) {
-    if (!condicion) throw Object.assign(new Error(message), { status });
+    if (!condicion) throw Object.assign(new ErrorAdministrativo(message), { status });
 }
 
 function proteger(handler) {
@@ -17,9 +20,10 @@ function proteger(handler) {
         try {
             await handler(req, res);
         } catch (error) {
-            const status = error.status || (error.code === "ER_DUP_ENTRY" ? 409 : 500);
-            const message = error.status ? error.message : status === 409 ? "El registro ya existe" : "No se pudo completar la operación";
-            if (status === 500) console.error("Operación administrativa fallida", error.code);
+            const esperado = error instanceof ErrorAdministrativo;
+            const status = esperado ? error.status : error.code === "ER_DUP_ENTRY" ? 409 : 500;
+            const message = esperado ? error.message : status === 409 ? "El registro ya existe" : "No se pudo completar la operación";
+            if (status === 500) registrarErrorInterno(req, `administracion.${handler.name}`, error);
             res.status(status).json({ success: false, message });
         }
     };
@@ -40,7 +44,7 @@ async function transaccion(operacion) {
     }
 }
 
-router.get("/usuarios", admin, proteger(async (_req, res) => {
+router.get("/usuarios", admin, proteger(async function listarUsuarios(_req, res) {
     const [data] = await pool.query(`
         SELECT u.id, u.nombre_usuario, u.rol, u.activo, u.trabajador_id, u.created_at,
                t.nombre AS trabajador_nombre, c.nombre AS cuadrilla_nombre
@@ -90,7 +94,7 @@ async function guardarUsuario(req, res) {
 
 router.post("/usuarios", admin, proteger(guardarUsuario));
 router.put("/usuarios/:id", admin, proteger(guardarUsuario));
-router.patch("/usuarios/:id/estado", admin, proteger(async (req, res) => {
+router.patch("/usuarios/:id/estado", admin, proteger(async function cambiarEstadoUsuario(req, res) {
     const id = Number(req.params.id);
     const activo = req.body?.activo;
     exigir(idValido(id) && typeof activo === "boolean", 400, "Usuario o estado no válido");
@@ -102,7 +106,7 @@ router.patch("/usuarios/:id/estado", admin, proteger(async (req, res) => {
     res.json({ success: true });
 }));
 
-router.get("/administracion/cuadrillas", admin, proteger(async (_req, res) => {
+router.get("/administracion/cuadrillas", admin, proteger(async function listarCuadrillas(_req, res) {
     const lider = await origenLiderCuadrilla();
     const [data] = await pool.query(`
         SELECT c.id, c.nombre, c.activa, ${lider.id} AS lider_id, t.nombre AS lider_nombre
@@ -112,11 +116,12 @@ router.get("/administracion/cuadrillas", admin, proteger(async (_req, res) => {
     res.json({ success: true, data });
 }));
 
-router.put("/administracion/cuadrillas/:id", admin, proteger(async (req, res) => {
+router.put("/administracion/cuadrillas/:id", admin, proteger(async function editarCuadrilla(req, res) {
     const id = Number(req.params.id);
     const { nombre, lider_id, activa } = req.body || {};
     exigir(idValido(id) && typeof nombre === "string" && nombre.trim().length > 0
         && nombre.trim().length <= 100 && (lider_id === null || idValido(lider_id)) && typeof activa === "boolean", 400, "Datos de cuadrilla no válidos");
+    const lider = await origenLiderCuadrilla();
     await transaccion(async con => {
         const [[cuadrilla]] = await con.execute("SELECT id FROM cuadrillas WHERE id = ? FOR UPDATE", [id]);
         exigir(cuadrilla, 404, "Cuadrilla no encontrada");
@@ -125,6 +130,17 @@ router.put("/administracion/cuadrillas/:id", admin, proteger(async (req, res) =>
         if (lider_id !== null) {
             const [[miembro]] = await con.execute("SELECT id FROM trabajadores WHERE id = ? AND cuadrilla_id = ? AND activo = TRUE FOR UPDATE", [lider_id, id]);
             exigir(miembro, 409, "El líder debe ser un Trabajador activo de la cuadrilla");
+        }
+        if (lider.legado) {
+            if (lider_id !== null) {
+                // La fila bloqueada del Trabajador serializa las designaciones para el mismo líder.
+                const [[otraCuadrilla]] = await con.execute(
+                    "SELECT id FROM cuadrillas WHERE lider_id = ? AND id <> ? LIMIT 1 FOR UPDATE", [lider_id, id]
+                );
+                exigir(!otraCuadrilla, 409, "El Trabajador ya lidera otra cuadrilla");
+            }
+            await con.execute("UPDATE cuadrillas SET nombre = ?, activa = ?, lider_id = ? WHERE id = ?", [nombre.trim(), activa, lider_id, id]);
+            return;
         }
         await con.execute("UPDATE cuadrillas SET nombre = ?, activa = ? WHERE id = ?", [nombre.trim(), activa, id]);
         if (lider_id === null) {
@@ -138,10 +154,11 @@ router.put("/administracion/cuadrillas/:id", admin, proteger(async (req, res) =>
     res.json({ success: true });
 }));
 
-router.put("/administracion/trabajadores/:id/cuadrilla", admin, proteger(async (req, res) => {
+router.put("/administracion/trabajadores/:id/cuadrilla", admin, proteger(async function moverTrabajador(req, res) {
     const id = Number(req.params.id);
     const destino = req.body?.cuadrilla_id;
     exigir(idValido(id) && (destino === null || idValido(destino)), 400, "Trabajador o cuadrilla no válidos");
+    const origen = await origenLiderCuadrilla();
     await transaccion(async con => {
         if (destino !== null) {
             const [[cuadrilla]] = await con.execute("SELECT id FROM cuadrillas WHERE id = ? AND activa = TRUE FOR UPDATE", [destino]);
@@ -150,7 +167,9 @@ router.put("/administracion/trabajadores/:id/cuadrilla", admin, proteger(async (
         const [[actual]] = await con.execute("SELECT cuadrilla_id FROM trabajadores WHERE id = ? AND activo = TRUE FOR UPDATE", [id]);
         exigir(actual, 404, "Trabajador activo no encontrado");
         if (actual.cuadrilla_id === destino) return;
-        const [[lider]] = await con.execute("SELECT trabajador_id FROM cuadrilla_lideres WHERE trabajador_id = ?", [id]);
+        const [[lider]] = await con.execute(origen.legado
+            ? "SELECT id FROM cuadrillas WHERE lider_id = ? LIMIT 1 FOR UPDATE"
+            : "SELECT trabajador_id FROM cuadrilla_lideres WHERE trabajador_id = ?", [id]);
         exigir(!lider, 409, "Retira el liderazgo antes de mover al Trabajador");
         await con.execute("UPDATE trabajadores SET cuadrilla_id = ? WHERE id = ?", [destino, id]);
     });

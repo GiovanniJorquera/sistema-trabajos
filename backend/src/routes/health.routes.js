@@ -1,6 +1,7 @@
 const express = require("express");
 const pool = require("../config/database");
 const { verificarToken } = require("../middleware/auth.middleware");
+const { registrarErrorInterno } = require("../middleware/errores-internos");
 
 const router = express.Router();
 
@@ -31,7 +32,7 @@ router.get("/db", async (req, res) => {
             database: rows[0]
         });
     } catch (error) {
-        console.error("Error de conexión:", error.message);
+        registrarErrorInterno(req, "health.db", error);
 
         res.status(500).json({
             success: false,
