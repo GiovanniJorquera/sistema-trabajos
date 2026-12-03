@@ -10,6 +10,7 @@ import { AuthService } from '../../../core/services/auth';
 describe('TrabajosComponent', () => {
   let component: TrabajosComponent;
   let fixture: ComponentFixture<TrabajosComponent>;
+  let usuarioActual$: BehaviorSubject<{ id: number; nombre_usuario: string; rol: string }>;
 
   const alertaMedidorMock: AlertaDiscrepancia = {
     id: 12,
@@ -82,8 +83,9 @@ describe('TrabajosComponent', () => {
       )
     };
 
+    usuarioActual$ = new BehaviorSubject({ id: 1, nombre_usuario: 'admin', rol: 'ADMIN' });
     const authServiceMock = {
-      usuarioActual$: new BehaviorSubject({ id: 1, nombre_usuario: 'admin', rol: 'ADMIN' }),
+      usuarioActual$,
       logout: vi.fn()
     };
 
@@ -104,6 +106,23 @@ describe('TrabajosComponent', () => {
 
   afterEach(() => {
     vi.restoreAllMocks();
+  });
+
+  it('abre Alertas para OFICINA sin solicitar el listado ni mostrar navegación no autorizada', () => {
+    fixture.destroy();
+    trabajoServiceMock.obtenerTrabajos.mockClear();
+    usuarioActual$.next({ id: 2, nombre_usuario: 'oficina', rol: 'OFICINA' });
+    fixture = TestBed.createComponent(TrabajosComponent);
+    fixture.detectChanges();
+    const vista = fixture.componentInstance;
+    const pantalla = fixture.nativeElement as HTMLElement;
+    expect(vista.vistaActual).toBe('ALERTAS');
+    expect(vista.filtrosSidebar.map(filtro => filtro.clave)).toEqual(['ALERTAS']);
+    expect(pantalla.textContent).toContain('Alertas y reportes');
+    expect(pantalla.querySelector('a[href="/importar"]')).toBeNull();
+    vista.cambiarVista('ALL');
+    expect(vista.vistaActual).toBe('ALERTAS');
+    expect(trabajoServiceMock.obtenerTrabajos).not.toHaveBeenCalled();
   });
 
   it('muestra la pestaña Alertas pendientes con contador en tiempo real y carga alertas al seleccionarla', () => {

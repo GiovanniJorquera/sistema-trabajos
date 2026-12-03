@@ -16,7 +16,7 @@ data class LoginResponse(
 
 data class UsuarioResponse(
     @SerializedName("id") val id: Int,
-    @SerializedName("nombre") val nombre: String,
+    @SerializedName("nombre") val nombre: String?,
     @SerializedName("rol") val rol: String,
     @SerializedName("trabajador_id") val trabajadorId: Int? = null,
     @SerializedName("cuadrilla_id") val cuadrillaId: Int? = null,

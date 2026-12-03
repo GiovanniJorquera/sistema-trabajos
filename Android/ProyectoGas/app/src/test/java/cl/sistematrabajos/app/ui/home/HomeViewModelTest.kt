@@ -52,7 +52,9 @@ class HomeViewModelTest {
             usuarioNombre: String,
             cuadrillaNombre: String,
             trabajadorId: Int?,
-            cuadrillaId: Int?
+            cuadrillaId: Int?,
+            owner: String,
+            rol: String
         ) = Unit
 
         override suspend fun clearSession() = Unit

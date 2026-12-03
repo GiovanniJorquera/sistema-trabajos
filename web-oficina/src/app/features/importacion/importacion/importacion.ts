@@ -8,7 +8,7 @@ import { ImportacionService, RespuestaImportacion, ResumenImportacion, TipoImpor
 import { AuthService } from '../../../core/services/auth';
 import { OficinaLayout } from '../../../shared/oficina-layout';
 
-const LIMITE_BYTES = 100 * 1024 * 1024;
+const LIMITE_MIB = { xlsx: 25, xls: 12 } as const;
 const METRICAS: { etiqueta: string; campo: keyof ResumenImportacion; alternativo?: keyof ResumenImportacion }[] = [
   { etiqueta: 'Filas detectadas', campo: 'total', alternativo: 'total_filas' },
   { etiqueta: 'Filas procesadas', campo: 'procesados' },
@@ -30,6 +30,7 @@ export class ImportacionComponent implements OnInit {
   private readonly cambio = inject(ChangeDetectorRef);
   private readonly destroy = inject(DestroyRef);
   get sesion$() { return this.authService.usuarioActual$; }
+  readonly limiteMiB = LIMITE_MIB;
   archivoSeleccionado: File | null = null;
   cargando = false;
   arrastrando = false;
@@ -107,10 +108,11 @@ export class ImportacionComponent implements OnInit {
     }
     const archivo = archivos[0];
     this.retirarArchivo();
-    if (!/\.(xlsx|xls)$/i.test(archivo.name)) {
+    const extension = archivo.name.toLowerCase().match(/\.(xlsx|xls)$/)?.[1] as keyof typeof LIMITE_MIB | undefined;
+    if (!extension) {
       this.mensajeError = 'Selecciona un archivo de Excel válido (.xlsx o .xls).';
-    } else if (!archivo.size || archivo.size > LIMITE_BYTES) {
-      this.mensajeError = 'El archivo debe contener datos y tener hasta 100 MiB.';
+    } else if (!archivo.size || archivo.size > LIMITE_MIB[extension] * 1024 ** 2) {
+      this.mensajeError = "El archivo debe contener datos y tener hasta " + LIMITE_MIB[extension] + " MiB.";
     } else {
       this.archivoSeleccionado = archivo;
     }

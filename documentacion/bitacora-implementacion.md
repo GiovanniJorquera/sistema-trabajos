@@ -549,3 +549,11 @@ Se validaron los casos de mapeo y compatibilidad de archivos con XLSX de prueba,
 - Continuar verificando la sincronización con red real y dispositivos físicos.
 - Mantener el presupuesto del bundle Angular bajo vigilancia; el build aún puede
   advertir por exceder el tamaño inicial configurado.
+
+## 3 de diciembre de 2026 · Candidata Capstone DITECSA
+
+La demo usa un perfil Windows local con API, Angular y MySQL aislados, datos ficticios y un APK independiente mediante ADB reverse. El recorrido de Oficina se ejecutó en Edge contra MySQL real. La identificación de la candidata y los pasos para iniciar, respaldar y recuperar el perfil están en la [guía Capstone](DEMO-CAPSTONE-DITECSA.md).
+
+El ensayo confirmó 2 filas válidas, 1 rechazada, despacho, un único Cierre con Evidencia tras perder la respuesta, revisión y resolución de la Alerta y lectura de ambos reportes. Se corrigieron el acceso directo a rutas locales, las Evidencias bajo directorios ocultos, la espera al detener MySQL, la navegación de OFICINA y el retorno a Login al rechazar un JWT.
+
+Pasaron 21 pruebas de Angular, 36 de backend y 46 unitarias de Android. El AVD de pruebas quedó en estado offline en ADB. El SQL de Room 1→3 y 2→3 pasó en SQLite y la instrumentación quedó compilada para ejecutar en un dispositivo autorizado.

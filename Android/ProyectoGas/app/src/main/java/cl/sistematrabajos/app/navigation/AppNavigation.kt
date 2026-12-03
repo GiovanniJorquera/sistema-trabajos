@@ -7,6 +7,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -18,6 +19,8 @@ import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
 import cl.sistematrabajos.app.SistemaTrabajosApp
+import cl.sistematrabajos.app.AppContainer
+import cl.sistematrabajos.app.data.local.LocalSession
 import cl.sistematrabajos.app.ui.detail.TrabajoDetailScreen
 import cl.sistematrabajos.app.ui.detail.TrabajoDetailViewModel
 import cl.sistematrabajos.app.ui.home.HomeScreen
@@ -27,6 +30,7 @@ import cl.sistematrabajos.app.ui.login.LoginViewModel
 import cl.sistematrabajos.app.ui.trabajos.TrabajosListScreen
 import cl.sistematrabajos.app.ui.trabajos.TrabajosViewModel
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.distinctUntilChangedBy
 
 sealed class Screen(val route: String) {
     object Login : Screen("login")
@@ -46,29 +50,31 @@ fun AppNavigation() {
     val appContainer = remember(context) {
         (context.applicationContext as SistemaTrabajosApp).container
     }
-    val navController = rememberNavController()
-
-    LaunchedEffect(appContainer, navController) {
-        appContainer.unauthorizedEvents.collect {
-            navController.navigate(Screen.Login.route) {
-                popUpTo(0) { inclusive = true }
-                launchSingleTop = true
-            }
-        }
-    }
-
-    val isAuthenticated by remember(appContainer) {
-        appContainer.tokenManager.tokenFlow.map { !it.isNullOrEmpty() }
+    val authState by remember(appContainer) {
+        appContainer.tokenManager.sessionFlow
+            .distinctUntilChangedBy { it?.generation }
+            .map { AuthState(it) }
     }.collectAsState(initial = null)
-
-    if (isAuthenticated == null) {
+    val state = authState
+    if (state == null) {
         Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
             CircularProgressIndicator()
         }
         return
     }
+    key(state.session?.generation) {
+        SessionNavigation(appContainer, state.session)
+    }
+}
 
-    val startDestination = if (isAuthenticated == true) Screen.Home.route else Screen.Login.route
+private data class AuthState(val session: LocalSession?)
+
+@Composable
+private fun SessionNavigation(appContainer: AppContainer, session: LocalSession?) {
+    val navController = rememberNavController()
+    val scope = remember(session) { session?.let { appContainer.SessionScope(it) } }
+    LaunchedEffect(scope) { scope?.scheduler?.scheduleSync() }
+    val startDestination = if (scope != null) Screen.Home.route else Screen.Login.route
 
     NavHost(navController = navController, startDestination = startDestination) {
         composable(Screen.Login.route) {
@@ -77,72 +83,64 @@ fun AppNavigation() {
             )
             LoginScreen(
                 viewModel = viewModel,
-                onLoginSuccess = {
-                    navController.navigate(Screen.Home.route) {
-                        popUpTo(Screen.Login.route) { inclusive = true }
-                        launchSingleTop = true
+                onLoginSuccess = {}
+            )
+        }
+
+        if (scope != null) {
+            composable(Screen.Home.route) {
+                val viewModel: HomeViewModel = viewModel(
+                    factory = scope.homeViewModelFactory()
+                )
+                HomeScreen(
+                    viewModel = viewModel,
+                    onNavigateToTrabajos = { tipo, vista ->
+                        navController.navigate(Screen.TrabajosList.createRoute(tipo, vista))
+                    },
+                    onLogout = {}
+                )
+            }
+
+            composable(
+                route = Screen.TrabajosList.route,
+                arguments = listOf(
+                    navArgument("tipo") { type = NavType.StringType; nullable = true },
+                    navArgument("vista") { type = NavType.StringType; nullable = true }
+                )
+            ) { backStackEntry ->
+                val tipoParam = backStackEntry.arguments?.getString("tipo")
+                val vistaParam = backStackEntry.arguments?.getString("vista")
+                val tipoInicial = if (tipoParam == "ALL") null else tipoParam
+                val vistaInicial = if (vistaParam == "ALL") null else vistaParam
+
+                val viewModel: TrabajosViewModel = viewModel(
+                    factory = scope.trabajosViewModelFactory()
+                )
+                TrabajosListScreen(
+                    viewModel = viewModel,
+                    tipoInicial = tipoInicial,
+                    vistaInicial = vistaInicial,
+                    onNavigateBack = { navController.popBackStack() },
+                    onNavigateToDetail = { trabajoId ->
+                        navController.navigate(Screen.TrabajoDetail.createRoute(trabajoId))
                     }
-                }
-            )
-        }
+                )
+            }
 
-        composable(Screen.Home.route) {
-            val viewModel: HomeViewModel = viewModel(
-                factory = appContainer.homeViewModelFactory()
-            )
-            HomeScreen(
-                viewModel = viewModel,
-                onNavigateToTrabajos = { tipo, vista ->
-                    navController.navigate(Screen.TrabajosList.createRoute(tipo, vista))
-                },
-                onLogout = {
-                    navController.navigate(Screen.Login.route) {
-                        popUpTo(0) { inclusive = true }
-                        launchSingleTop = true
-                    }
-                }
-            )
-        }
-
-        composable(
-            route = Screen.TrabajosList.route,
-            arguments = listOf(
-                navArgument("tipo") { type = NavType.StringType; nullable = true },
-                navArgument("vista") { type = NavType.StringType; nullable = true }
-            )
-        ) { backStackEntry ->
-            val tipoParam = backStackEntry.arguments?.getString("tipo")
-            val vistaParam = backStackEntry.arguments?.getString("vista")
-            val tipoInicial = if (tipoParam == "ALL") null else tipoParam
-            val vistaInicial = if (vistaParam == "ALL") null else vistaParam
-
-            val viewModel: TrabajosViewModel = viewModel(
-                factory = appContainer.trabajosViewModelFactory()
-            )
-            TrabajosListScreen(
-                viewModel = viewModel,
-                tipoInicial = tipoInicial,
-                vistaInicial = vistaInicial,
-                onNavigateBack = { navController.popBackStack() },
-                onNavigateToDetail = { trabajoId ->
-                    navController.navigate(Screen.TrabajoDetail.createRoute(trabajoId))
-                }
-            )
-        }
-
-        composable(
-            route = Screen.TrabajoDetail.route,
-            arguments = listOf(navArgument("trabajoId") { type = NavType.IntType })
-        ) { backStackEntry ->
-            val trabajoId = backStackEntry.arguments?.getInt("trabajoId") ?: 0
-            val viewModel: TrabajoDetailViewModel = viewModel(
-                key = "trabajo_detail_$trabajoId",
-                factory = appContainer.trabajoDetailViewModelFactory(trabajoId)
-            )
-            TrabajoDetailScreen(
-                viewModel = viewModel,
-                onNavigateBack = { navController.popBackStack() }
-            )
+            composable(
+                route = Screen.TrabajoDetail.route,
+                arguments = listOf(navArgument("trabajoId") { type = NavType.IntType })
+            ) { backStackEntry ->
+                val trabajoId = backStackEntry.arguments?.getInt("trabajoId") ?: 0
+                val viewModel: TrabajoDetailViewModel = viewModel(
+                    key = "trabajo_detail_$trabajoId",
+                    factory = scope.trabajoDetailViewModelFactory(trabajoId)
+                )
+                TrabajoDetailScreen(
+                    viewModel = viewModel,
+                    onNavigateBack = { navController.popBackStack() }
+                )
+            }
         }
     }
 }

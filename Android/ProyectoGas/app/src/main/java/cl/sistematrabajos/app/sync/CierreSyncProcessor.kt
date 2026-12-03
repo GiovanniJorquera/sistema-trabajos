@@ -5,6 +5,8 @@ import cl.sistematrabajos.app.data.local.CierreQueueStore
 import cl.sistematrabajos.app.network.ApiService
 import com.google.gson.JsonObject
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.MultipartBody
 import okhttp3.RequestBody.Companion.asRequestBody
@@ -20,25 +22,37 @@ enum class SyncOutcome {
 class CierreSyncProcessor(
     private val queueStore: CierreQueueStore,
     private val apiService: ApiService,
+    private val owner: String,
+    private val isCurrentSession: suspend () -> Boolean,
     private val fileDeleter: (String) -> Boolean = { path -> File(path).delete() }
 ) {
 
-    suspend fun syncPending(): SyncOutcome {
+    suspend fun syncPending(): SyncOutcome = syncLock.withLock {
         val pendientes = queueStore.getPendingSync()
-        if (pendientes.isEmpty()) return SyncOutcome.SUCCESS
+        if (!isCurrentSession()) return@withLock SyncOutcome.SUCCESS
 
         var hasRetry = false
         var hasFailure = false
 
         for (item in pendientes) {
-            when (syncSingle(item)) {
+            if (!isCurrentSession()) return@withLock SyncOutcome.SUCCESS
+            if (item.owner != owner) continue
+            val outcome = syncSingle(item)
+            if (!isCurrentSession()) return@withLock SyncOutcome.SUCCESS
+            when (outcome) {
                 SyncOutcome.SUCCESS -> Unit
-                SyncOutcome.RETRY -> hasRetry = true
-                SyncOutcome.FAILURE -> hasFailure = true
+                SyncOutcome.RETRY -> {
+                    queueStore.setSyncIssue(item.clientEventId, "RETRY")
+                    hasRetry = true
+                }
+                SyncOutcome.FAILURE -> {
+                    queueStore.setSyncIssue(item.clientEventId, "INTERVENTION")
+                    hasFailure = true
+                }
             }
         }
 
-        return when {
+        when {
             hasRetry -> SyncOutcome.RETRY
             hasFailure -> SyncOutcome.FAILURE
             else -> SyncOutcome.SUCCESS
@@ -63,7 +77,11 @@ class CierreSyncProcessor(
         return try {
             val response = apiService.enviarCierre(item.trabajoId, fotoPart, payloadBody)
             val confirmacion = response.body()
-            if (response.isSuccessful && confirmacion?.success == true && confirmacion.trabajoId == item.trabajoId) {
+            if (!isCurrentSession()) return SyncOutcome.RETRY
+            if (response.isSuccessful && confirmacion?.success == true &&
+                confirmacion.trabajoId == item.trabajoId && confirmacion.clientEventId == item.clientEventId &&
+                (confirmacion.lecturaOcrId ?: 0) > 0 && !confirmacion.fotoUrl.isNullOrBlank()
+            ) {
                 queueStore.markAsSynced(item.clientEventId)
                 fileDeleter(item.fotoLocalPath)
                 SyncOutcome.SUCCESS
@@ -83,6 +101,8 @@ class CierreSyncProcessor(
     }
 
     companion object {
+        private val syncLock = Mutex()
+
         fun buildPayloadJson(item: CierrePendienteEntity): String {
             val json = JsonObject().apply {
                 addProperty("client_event_id", item.clientEventId)

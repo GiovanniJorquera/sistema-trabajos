@@ -1,5 +1,6 @@
 const pool = require("../config/database");
-const { guardarFotoEvidencia, retirarFotoEvidencia } = require("../services/evidencias.service");
+const { trabajoEnAlcance } = require("../middleware/permisos");
+const { archivoEvidenciaLegible, guardarFotoEvidencia, retirarFotoEvidencia } = require("../services/evidencias.service");
 
 const RESULTADOS_VALIDOS = new Set(["COMPLETADO", "FALLIDO", "PENDIENTE", "POR_REVISAR"]);
 
@@ -111,27 +112,30 @@ async function cerrarTrabajoTerreno(req, res) {
         }
 
         const trabajo = trabajos[0];
-        const { rol, trabajador_id, cuadrilla_id } = req.usuario;
-        if (rol === "TRABAJADOR" && (!trabajador_id ||
-            (trabajo.trabajador_id !== trabajador_id && (!cuadrilla_id || trabajo.cuadrilla_id !== cuadrilla_id)))) {
+        if (req.usuario.rol === "TRABAJADOR" && !trabajoEnAlcance(req.usuario, trabajo)) {
             await connection.rollback();
             return res.status(403).json({ success: false, message: "El Trabajo está fuera de tu ruta y Cuadrilla" });
         }
 
         const [existentes] = await connection.execute(
-            "SELECT id, trabajo_id, foto_url FROM lecturas_ocr WHERE client_event_id = ? LIMIT 1 FOR UPDATE",
+            "SELECT id, trabajo_id, foto_url, usuario_id FROM lecturas_ocr WHERE client_event_id = ? LIMIT 1 FOR UPDATE",
             [clientEventId]
         );
 
         if (existentes.length > 0) {
-            if (existentes[0].trabajo_id !== trabajoId) {
+            if (existentes[0].trabajo_id !== trabajoId || existentes[0].usuario_id !== req.usuario.id) {
                 await connection.rollback();
-                return res.status(409).json({ success: false, message: "El evento corresponde a otro Trabajo" });
+                return res.status(409).json({ success: false, message: "El evento requiere conciliación" });
+            }
+            if (!(await archivoEvidenciaLegible(existentes[0].foto_url))) {
+                await connection.rollback();
+                return res.status(503).json({ success: false, message: "La Evidencia del evento requiere verificación" });
             }
             await connection.commit();
             return res.status(200).json({
                 success: true,
                 idempotente: true,
+                client_event_id: clientEventId,
                 trabajo_id: trabajoId,
                 lectura_ocr_id: existentes[0].id,
                 foto_url: existentes[0].foto_url
@@ -166,11 +170,12 @@ async function cerrarTrabajoTerreno(req, res) {
 
         const [insertLectura] = await connection.execute(
             `INSERT INTO lecturas_ocr
-                (trabajo_id, client_event_id, indice_consumo, indice_ocr_sugerido, medidor_detectado, foto_url, gps_lat, gps_lng, trabajador_id, capturado_en, observacion)
-             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+                (trabajo_id, client_event_id, usuario_id, indice_consumo, indice_ocr_sugerido, medidor_detectado, foto_url, gps_lat, gps_lng, trabajador_id, capturado_en, observacion)
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
             [
                 trabajoId,
                 clientEventId,
+                req.usuario.id,
                 indiceConsumo,
                 indiceOcrSugerido,
                 medidorDetectado,
@@ -234,6 +239,7 @@ async function cerrarTrabajoTerreno(req, res) {
         return res.status(200).json({
             success: true,
             idempotente: false,
+            client_event_id: clientEventId,
             trabajo_id: trabajoId,
             lectura_ocr_id: lecturaOcrId,
             foto_url: fotoUrl,

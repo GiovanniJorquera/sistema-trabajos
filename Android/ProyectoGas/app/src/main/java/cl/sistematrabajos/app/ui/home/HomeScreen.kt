@@ -25,7 +25,7 @@ fun HomeScreen(
     val trabajosPendientes by viewModel.trabajosPendientes.collectAsState()
     val realizadosCount by viewModel.realizadosCount.collectAsState()
     val fallidasCount by viewModel.fallidasCount.collectAsState()
-    val cierresPendientesSyncCount by viewModel.cierresPendientesSyncCount.collectAsState()
+    val sync by viewModel.estadoSync.collectAsState()
     val isLoading by viewModel.isLoading.collectAsState()
     val errorMessage by viewModel.errorMessage.collectAsState()
 
@@ -90,19 +90,20 @@ fun HomeScreen(
                 }
             }
 
-            if (cierresPendientesSyncCount > 0) {
+            if (sync.pendientes + sync.sincronizados + sync.intervenciones + sync.reintentos > 0) {
                 Card(
                     modifier = Modifier.fillMaxWidth(),
                     colors = CardDefaults.cardColors(
                         containerColor = MaterialTheme.colorScheme.secondaryContainer
                     )
                 ) {
-                    Text(
-                        text = "$cierresPendientesSyncCount cierre(s) guardado(s) offline esperando sincronización.",
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSecondaryContainer,
-                        modifier = Modifier.padding(14.dp)
-                    )
+                    Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        if (sync.activo) Text("Sincronizando cierres…")
+                        if (sync.pendientes > 0) Text("${sync.pendientes} guardados en el dispositivo, pendientes de envío")
+                        if (sync.reintentos > 0) Text("${sync.reintentos} pendientes de reintento automático")
+                        if (sync.intervenciones > 0) Text("${sync.intervenciones} requieren ayuda de soporte")
+                        if (sync.sincronizados > 0) Text("${sync.sincronizados} cierres sincronizados")
+                    }
                 }
             }
 

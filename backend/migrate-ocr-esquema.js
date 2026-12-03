@@ -1,4 +1,5 @@
 const mysql = require("mysql2/promise");
+const opcionesDb = require("./src/config/opciones-db");
 require("dotenv").config();
 
 const COLUMNAS_TRABAJOS = [
@@ -13,6 +14,7 @@ CREATE TABLE IF NOT EXISTS lecturas_ocr (
     id INT AUTO_INCREMENT PRIMARY KEY,
     trabajo_id INT NOT NULL,
     client_event_id VARCHAR(64) NOT NULL UNIQUE,
+    usuario_id INT NULL,
     indice_consumo VARCHAR(50) NULL,
     indice_ocr_sugerido VARCHAR(50) NULL,
     medidor_detectado VARCHAR(100) NULL,
@@ -73,7 +75,7 @@ CREATE TABLE IF NOT EXISTS historial_cambios (
 async function migrarEsquemaOcr(connection) {
     for (const [nombre, definicion] of COLUMNAS_TRABAJOS) {
         const [existentes] = await connection.execute(
-            "SHOW COLUMNS FROM trabajos LIKE ?",
+            "SELECT COLUMN_NAME FROM information_schema.COLUMNS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'trabajos' AND COLUMN_NAME = ?",
             [nombre]
         );
 
@@ -94,16 +96,7 @@ async function main() {
     let connection;
 
     try {
-        connection = await mysql.createConnection({
-            host: process.env.DB_HOST,
-            port: Number(process.env.DB_PORT || 17293),
-            user: process.env.DB_USER,
-            password: process.env.DB_PASSWORD,
-            database: process.env.DB_NAME,
-            ssl: process.env.DB_SSL === "true"
-                ? { rejectUnauthorized: false }
-                : false
-        });
+        connection = await mysql.createConnection(opcionesDb());
 
         await migrarEsquemaOcr(connection);
         console.log("Migración de esquema OCR y alertas completada.");

@@ -4,7 +4,7 @@ const http = require("node:http");
 const fs = require("node:fs");
 const path = require("node:path");
 const os = require("node:os");
-const jwt = require("jsonwebtoken");
+const jwt = require("../test-support/sesion");
 
 process.env.JWT_SECRET = process.env.JWT_SECRET || "test-jwt-secret";
 
@@ -60,7 +60,7 @@ describe("POST /api/trabajos/:id/cierre y GET /api/evidencias", () => {
         originalQuery = pool.query;
         originalExecute = pool.execute;
         originalUploadsDir = process.env.UPLOADS_DIR;
-        tempUploadsDir = fs.mkdtempSync(path.join(os.tmpdir(), "evidencias-test-"));
+        tempUploadsDir = fs.mkdtempSync(path.join(os.tmpdir(), ".evidencias-test-"));
         process.env.UPLOADS_DIR = tempUploadsDir;
 
         server = http.createServer(app);
@@ -173,6 +173,7 @@ describe("POST /api/trabajos/:id/cierre y GET /api/evidencias", () => {
         assert.equal(res.status, 200);
         assert.equal(res.body.success, true);
         assert.equal(res.body.idempotente, false);
+        assert.equal(res.body.client_event_id, "evt-uuid-001");
         assert.match(res.body.foto_url, /^202611\/.+\.jpg$/);
 
         const rutaFoto = path.join(tempUploadsDir, res.body.foto_url);
@@ -199,9 +200,12 @@ describe("POST /api/trabajos/:id/cierre y GET /api/evidencias", () => {
 
     it("es idempotente por client_event_id: reintento devuelve 200 OK sin duplicar filas ni archivos", async () => {
         instalarFakeCierrePool({
-            lecturaExistente: { id: 501, trabajo_id: 101, foto_url: "202611/trabajo-101-prev.jpg" }
+            lecturaExistente: { id: 501, trabajo_id: 101, usuario_id: 10, foto_url: "202611/trabajo-101-prev.jpg" }
         });
         const token = crearTokenTrabajador();
+        const carpeta = path.join(tempUploadsDir, "202611");
+        fs.mkdirSync(carpeta);
+        fs.writeFileSync(path.join(carpeta, "trabajo-101-prev.jpg"), crearJpegFake());
 
         const res = await enviarCierre({
             baseUrl,
@@ -221,6 +225,7 @@ describe("POST /api/trabajos/:id/cierre y GET /api/evidencias", () => {
         assert.equal(res.status, 200);
         assert.equal(res.body.success, true);
         assert.equal(res.body.idempotente, true);
+        assert.equal(res.body.client_event_id, "evt-uuid-dup");
         assert.equal(res.body.foto_url, "202611/trabajo-101-prev.jpg");
 
         const insertLectura = queries.find((q) => q.sql.includes("INSERT INTO lecturas_ocr"));
@@ -229,7 +234,26 @@ describe("POST /api/trabajos/:id/cierre y GET /api/evidencias", () => {
         assert.equal(updateTrabajo, undefined, "No debe volver a actualizar trabajos");
 
         const archivosGuardados = fs.readdirSync(tempUploadsDir, { recursive: true });
-        assert.equal(archivosGuardados.length, 0, "No debe guardar archivo duplicado en disco");
+        assert.equal(archivosGuardados.filter(nombre => nombre.endsWith(".jpg")).length, 1, "No debe guardar archivo duplicado en disco");
+    });
+
+    it("un reintento sin Evidencia legible devuelve 503 y carece de confirmación", async () => {
+        instalarFakeCierrePool({ lecturaExistente: { id: 501, trabajo_id: 101, usuario_id: 10, foto_url: "202611/ausente.jpg" } });
+        const res = await enviarCierre({ baseUrl, token: crearTokenTrabajador(), trabajoId: 101,
+            campos: { client_event_id: "evt-sin-archivo", gps_lat: -33, gps_lng: -70 } });
+        assert.equal(res.status, 503);
+        assert.equal(res.body.client_event_id, undefined);
+        assert.ok(!queries.some(q => q.sql.includes("INSERT")));
+    });
+
+    it("un evento del mismo Trabajo con otra cuenta o sin titular verificado no revela Evidencia", async () => {
+        for (const propietario of [null, 11]) {
+            instalarFakeCierrePool({ lecturaExistente: { id: 501, trabajo_id: 101, usuario_id: propietario, foto_url: "previa.jpg" } });
+            const result = await enviarCierre({ baseUrl, token: crearTokenTrabajador(), trabajoId: 101,
+                campos: { client_event_id: "evento-reservado", gps_lat: -33, gps_lng: -70 } });
+            assert.equal(result.status, 409);
+            assert.equal(result.body.foto_url, undefined);
+        }
     });
 
     it("rechaza con 400 cuando falta la foto o faltan coordenadas GPS", async () => {
@@ -344,11 +368,16 @@ describe("POST /api/trabajos/:id/cierre y GET /api/evidencias", () => {
         assert.ok(alertaNuevo.params.includes("MED-NEW-1"));
     });
 
-    it("sirve evidencias solo con JWT válido y bloquea path traversal", async () => {
+    it("sirve Evidencias registradas al alcance del usuario y bloquea rutas ajenas", async () => {
         const periodoDir = path.join(tempUploadsDir, "202611");
         fs.mkdirSync(periodoDir, { recursive: true });
         const jpegBytes = crearJpegFake();
         fs.writeFileSync(path.join(periodoDir, "evidencia-1.jpg"), jpegBytes);
+        fs.writeFileSync(path.join(periodoDir, "huerfana.jpg"), jpegBytes);
+        pool.execute = async (sql, params) => {
+            assert.match(sql, /FROM lecturas_ocr lo JOIN trabajos t/);
+            return [params[0] === "202611/evidencia-1.jpg" ? [{ trabajador_id: 7, cuadrilla_id: 3 }] : []];
+        };
 
         // Sin token -> 401
         const sinToken = await fetch(`${baseUrl}/api/evidencias/202611/evidencia-1.jpg`);
@@ -364,7 +393,17 @@ describe("POST /api/trabajos/:id/cierre y GET /api/evidencias", () => {
         const buf = Buffer.from(await conToken.arrayBuffer());
         assert.deepEqual(buf, jpegBytes);
 
-        // Path traversal -> 400 o 403 o 404 (nunca 200)
+        assert.equal(conToken.headers.get("cache-control"), "private, no-store");
+        const pedir = (ruta, token) => fetch(baseUrl + "/api/evidencias/202611/" + ruta, {
+            headers: { Authorization: "Bearer " + token }
+        });
+        assert.equal((await pedir("evidencia-1.jpg", crearTokenTrabajador({ id: 11, trabajador_id: 8, cuadrilla_id: 4 }))).status, 404);
+        assert.equal((await pedir("evidencia-1.jpg", crearTokenTrabajador({ id: 12, trabajador_id: 8, cuadrilla_id: 3 }))).status, 200);
+        assert.equal((await pedir("evidencia-1.jpg", jwt.sign({ id: 13, rol: "OFICINA" }, process.env.JWT_SECRET))).status, 200);
+        assert.equal((await pedir("evidencia-1.jpg", jwt.sign({ id: 14, rol: "CONTADOR" }, process.env.JWT_SECRET))).status, 404);
+        assert.equal((await pedir("huerfana.jpg", token)).status, 404);
+
+        // La ruta debe mantenerse dentro del directorio de Evidencias.
         const traversal = await fetch(`${baseUrl}/api/evidencias/202611/..%2F..%2Fpackage.json`, {
             headers: { Authorization: `Bearer ${token}` }
         });

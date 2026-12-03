@@ -2,7 +2,7 @@ const { describe, test, beforeEach, afterEach } = require("node:test");
 const assert = require("node:assert/strict");
 const http = require("node:http");
 const crypto = require("node:crypto");
-const jwt = require("jsonwebtoken");
+const jwt = require("../test-support/sesion");
 const XLSX = require("xlsx");
 
 process.env.JWT_SECRET ||= crypto.randomUUID();
@@ -22,11 +22,7 @@ describe("Integración de Oficina", () => {
         adminVigente = true;
         pool.query = async () => { throw new Error("Consulta imprevista"); };
         pool.getConnection = async () => { throw new Error("Conexión imprevista"); };
-        pool.execute = async (sql, params) => {
-            assert.match(sql, /FROM usuarios WHERE id =/);
-            assert.deepEqual(params, [1]);
-            return [adminVigente ? [{ id: 1 }] : []];
-        };
+        pool.execute = async () => { throw new Error("Consulta preparada imprevista"); };
         server = http.createServer(app);
         await new Promise((resolve, reject) => {
             server.once("error", reject);
@@ -42,6 +38,7 @@ describe("Integración de Oficina", () => {
 
     function pedir(ruta, rol = "ADMIN", method = "GET", body) {
         const token = jwt.sign({ id: 1, rol }, process.env.JWT_SECRET);
+        jwt.cuentas.get(1).activo = adminVigente;
         return fetch(baseUrl + ruta, {
             method,
             headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
@@ -58,11 +55,18 @@ describe("Integración de Oficina", () => {
         };
         const resp = await pedir("/trabajos?busqueda=A%25&resultado=COMPLETADO&tipo=LECTURA", "CONTADOR");
         assert.equal(resp.status, 200);
-        assert.equal((await resp.json()).conteos.ALL, 1);
-        assert.equal(consultas.length, 3);
+        const body = await resp.json();
+        assert.equal(body.conteos.ALL, 1);
+        assert.equal(body.total, 1);
+        assert.equal(consultas.length, 2);
         assert.ok(consultas.every(q => q.params.includes("%A!%%")));
         assert.ok(consultas.every(q => q.params.includes("LECTURA")));
         assert.equal((await pedir("/trabajos", "OFICINA")).status, 403);
+        consultas.length = 0;
+        assert.equal((await pedir("/trabajos?vista=PENDIENTES", "CONTADOR")).status, 200);
+        assert.equal(consultas.length, 3);
+        assert.equal((await pedir("/trabajos?fecha_desde=ayer", "CONTADOR")).status, 400);
+        assert.equal((await pedir("/trabajos?vista=CORTE&vista=REPOSICION", "CONTADOR")).status, 400);
     });
 
     test("despacho deduplica el lote y confirma la escritura junto al historial", async () => {
@@ -111,7 +115,7 @@ describe("Integración de Oficina", () => {
     test("administración comprueba el rol vigente y protege la propia cuenta", async () => {
         assert.equal((await pedir("/usuarios", "CONTADOR")).status, 403);
         adminVigente = false;
-        assert.equal((await pedir("/usuarios")).status, 403);
+        assert.equal((await pedir("/usuarios")).status, 401);
         adminVigente = true;
         assert.equal((await pedir("/usuarios/1/estado", "ADMIN", "PATCH", { activo: false })).status, 409);
         const resp = await pedir("/usuarios", "ADMIN", "POST", { nombre_usuario: "Personal", rol: "TRABAJADOR", password: "local-fixture" });
@@ -143,6 +147,9 @@ describe("Integración de Oficina", () => {
         };
         const resp = await pedir("/trabajos/exportar-resumen?fecha_desde=2026-11-01&fecha_hasta=2026-11-30&tipo=LECTURA");
         assert.equal(resp.status, 200);
+        assert.equal((await pedir("/trabajos/exportar-resumen?fecha_desde=2026-11-01&fecha_hasta=2026-11-30&tipo=LECTURA", "OFICINA")).status, 200);
+        assert.equal((await pedir("/trabajos/exportar-resumen", "CONTADOR")).status, 403);
+        assert.equal((await pedir("/importaciones/validar", "OFICINA", "POST")).status, 403);
         const libro = XLSX.read(await resp.arrayBuffer());
         assert.deepEqual(XLSX.utils.sheet_to_json(libro.Sheets["Resumen de Cierres"]), [
             { "Fecha de Cierre": "2026-11-02", "Tipo de Trabajo": "LECTURA", Resultado: "COMPLETADO", Cuadrilla: "Norte", Trabajos: 4 }

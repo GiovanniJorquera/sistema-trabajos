@@ -2,8 +2,9 @@ const express = require("express");
 const bcrypt = require("bcryptjs");
 const pool = require("../config/database");
 const admin = require("../middleware/admin.middleware");
+const { roles } = require("../middleware/permisos");
+const { crearUsuario } = require("../services/usuarios.service");
 const router = express.Router();
-const roles = new Set(["ADMIN", "OFICINA", "CONTADOR", "TRABAJADOR"]);
 const idValido = id => Number.isSafeInteger(id) && id > 0;
 
 function exigir(condicion, status, message) {
@@ -73,16 +74,12 @@ async function guardarUsuario(req, res) {
             exigir(trabajador, 400, "Trabajador no disponible");
         }
         if (id === null) {
-            const [result] = await con.execute(
-                "INSERT INTO usuarios (nombre_usuario, password_hash, rol, trabajador_id, activo) VALUES (?, ?, ?, ?, ?)",
-                [nombre, hash, rol, trabajador_id, activo]
-            );
-            return result.insertId;
+            return crearUsuario(con, { nombre, hash, rol, trabajadorId: trabajador_id, activo });
         }
         await bloquearCuentas(con, req.usuario.id, id);
         exigir(id !== req.usuario.id || (rol === "ADMIN" && activo), 409, "No puedes desactivar tu cuenta ni cambiar tu propio rol");
         await con.execute(
-            "UPDATE usuarios SET nombre_usuario = ?, rol = ?, trabajador_id = ?, activo = ?, password_hash = COALESCE(?, password_hash) WHERE id = ?",
+            "UPDATE usuarios SET version_sesion = version_sesion + 1, nombre_usuario = ?, rol = ?, trabajador_id = ?, activo = ?, password_hash = COALESCE(?, password_hash) WHERE id = ?",
             [nombre, rol, trabajador_id, activo, hash, id]
         );
         return id;
@@ -99,7 +96,7 @@ router.patch("/usuarios/:id/estado", admin, proteger(async (req, res) => {
     exigir(id !== req.usuario.id || activo, 409, "No puedes desactivar tu propia cuenta");
     await transaccion(async con => {
         await bloquearCuentas(con, req.usuario.id, id);
-        await con.execute("UPDATE usuarios SET activo = ? WHERE id = ?", [activo, id]);
+        await con.execute("UPDATE usuarios SET version_sesion = version_sesion + IF(activo <=> ?, 0, 1), activo = ? WHERE id = ?", [activo, activo, id]);
     });
     res.json({ success: true });
 }));

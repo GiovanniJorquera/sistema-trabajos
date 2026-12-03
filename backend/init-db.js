@@ -1,118 +1,64 @@
 const mysql = require("mysql2/promise");
-require("dotenv").config();
-const {
-    SQL_LECTURAS_OCR,
-    SQL_ALERTAS_DISCREPANCIA,
-    SQL_HISTORIAL_CAMBIOS
-} = require("./migrate-ocr-esquema");
+const bcrypt = require("bcryptjs");
+const { readFile } = require("node:fs/promises");
+const { join } = require("node:path");
+const { createHash } = require("node:crypto");
+const opcionesDb = require("./src/config/opciones-db");
+const { migrarUbicacion } = require("./migrate-trabajos-ubicacion");
+const { migrarEsquemaOcr } = require("./migrate-ocr-esquema");
+const { migrarCompatibilidadSesiones } = require("./migrations/002_compatibilidad_sesiones");
+const { crearUsuario } = require("./src/services/usuarios.service");
 
-async function initDB() {
+async function instalarEsquema(connection) {
+    const [base] = await connection.query("SELECT DATABASE() AS nombre");
+    if (!base[0]?.nombre) throw new Error("Selecciona una base de datos antes de inicializar.");
+    const lock = "sistema-trabajos-" + createHash("sha256").update(base[0].nombre).digest("hex").slice(0, 40);
+    const [[{ disponible }]] = await connection.execute("SELECT GET_LOCK(?, 30) AS disponible", [lock]);
+    if (disponible !== 1) throw new Error("Otra instalación está ejecutando migraciones.");
     try {
-        console.log("Conectando a la base de datos Aiven...");
-        const connection = await mysql.createConnection({
-            host: process.env.DB_HOST,
-            port: process.env.DB_PORT || 17293,
-            user: process.env.DB_USER,
-            password: process.env.DB_PASSWORD,
-            database: process.env.DB_NAME,
-            ssl: process.env.DB_SSL === "true" ? { rejectUnauthorized: false } : false,
-            multipleStatements: true
-        });
-
-        console.log("Conexión exitosa. Creando tablas...");
-
-        const sql = `
-        CREATE TABLE IF NOT EXISTS usuarios (
-            id INT AUTO_INCREMENT PRIMARY KEY,
-            nombre VARCHAR(100) NOT NULL,
-            email VARCHAR(100) UNIQUE NOT NULL,
-            password VARCHAR(255) NOT NULL,
-            rol VARCHAR(50) DEFAULT 'operador',
-            created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
-        );
-
-        CREATE TABLE IF NOT EXISTS cuadrillas (
-            id INT AUTO_INCREMENT PRIMARY KEY,
-            nombre VARCHAR(100) NOT NULL,
-            codigo VARCHAR(50),
-            created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
-        );
-
-        CREATE TABLE IF NOT EXISTS trabajadores (
-            id INT AUTO_INCREMENT PRIMARY KEY,
-            nombre VARCHAR(100) NOT NULL,
-            rut VARCHAR(20),
-            activo BOOLEAN DEFAULT TRUE,
-            cuadrilla_id INT,
-            FOREIGN KEY (cuadrilla_id) REFERENCES cuadrillas(id) ON DELETE SET NULL
-        );
-
-        CREATE TABLE IF NOT EXISTS importaciones (
-            id INT AUTO_INCREMENT PRIMARY KEY,
-            nombre_archivo VARCHAR(255) NOT NULL,
-            tipo_archivo VARCHAR(50),
-            fecha_importacion VARCHAR(50),
-            usuario_id INT,
-            total_registros INT DEFAULT 0,
-            registros_validos INT DEFAULT 0,
-            registros_error INT DEFAULT 0,
-            estado VARCHAR(50) DEFAULT 'COMPLETADA',
-            created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
-        );
-
-        CREATE TABLE IF NOT EXISTS trabajos (
-            id INT AUTO_INCREMENT PRIMARY KEY,
-            cuenta_contrato VARCHAR(50) NOT NULL,
-            aviso VARCHAR(50),
-            fecha VARCHAR(20),
-            hora VARCHAR(20),
-            tipo VARCHAR(50),
-            accion VARCHAR(100),
-            cuadrilla_id INT,
-            estado_plataforma VARCHAR(100) DEFAULT 'Asignado a Contratista',
-            estado_respuesta VARCHAR(100) DEFAULT 'Pendiente',
-            resultado VARCHAR(100) DEFAULT 'FALLIDO',
-            importacion_id INT,
-            trabajador_id INT,
-            direccion VARCHAR(255),
-            localidad VARCHAR(100),
-            medidor VARCHAR(100),
-            coordenada_x VARCHAR(50),
-            coordenada_y VARCHAR(50),
-            origen_cierre ENUM('EXCEL', 'ANDROID', 'OFICINA') NOT NULL DEFAULT 'EXCEL',
-            cerrado_en DATETIME NULL,
-            numero_sello VARCHAR(50) NULL,
-            observacion TEXT NULL,
-            created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
-            updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
-            UNIQUE KEY uk_tipo_aviso (tipo, aviso),
-            FOREIGN KEY (importacion_id) REFERENCES importaciones(id) ON DELETE SET NULL
-        );
-
-        ${SQL_LECTURAS_OCR}
-        ${SQL_ALERTAS_DISCREPANCIA}
-        ${SQL_HISTORIAL_CAMBIOS}
-        `;
-
-        await connection.query(sql);
-        console.log("¡Tablas creadas exitosamente en la nube (Aiven)!");
-
-        // Insertar usuario administrador inicial por si necesitas loguearte
-        const [users] = await connection.query("SELECT * FROM usuarios WHERE email = 'admin@oficina.cl'");
-        if (users.length === 0) {
-            await connection.query(
-                "INSERT INTO usuarios (nombre, email, password, rol) VALUES (?, ?, ?, ?)",
-                ["Administrador", "admin@oficina.cl", "123456", "admin"]
-            );
-            console.log("Usuario administrador de prueba creado: admin@oficina.cl / 123456");
+        const esquema = await readFile(join(__dirname, "migrations/esquema-base.sql"), "utf8");
+        for (const sentencia of esquema.split(";").map(texto => texto.trim()).filter(Boolean)) {
+            await connection.query(sentencia);
         }
-
-        await connection.end();
-        process.exit(0);
-    } catch (error) {
-        console.error("Error al inicializar la BD:", error);
-        process.exit(1);
+        await migrarUbicacion(connection);
+        await migrarEsquemaOcr(connection);
+        const lideres = await readFile(join(__dirname, "migrations/001_cuadrilla_lideres.sql"), "utf8");
+        await connection.query(lideres);
+        await migrarCompatibilidadSesiones(connection);
+    } finally {
+        await connection.execute("SELECT RELEASE_LOCK(?)", [lock]);
     }
 }
 
-initDB();
+async function crearAdministradorInicial(connection) {
+    const nombre = process.env.INIT_ADMIN_USER?.trim();
+    const password = process.env.INIT_ADMIN_PASSWORD;
+    if (!nombre || nombre.length > 100 || !password || password.trim().length < 12 || Buffer.byteLength(password) > 72) {
+        throw new Error("Define INIT_ADMIN_USER y una contraseña entre 12 caracteres y 72 bytes.");
+    }
+    const hash = await bcrypt.hash(password, 12);
+    await crearUsuario(connection, { nombre, hash, rol: "ADMIN", trabajadorId: null, activo: true });
+}
+
+async function main() {
+    require("dotenv").config();
+    const config = opcionesDb();
+    if (!config.host || !config.database || !config.user) throw new Error("Configura DB_HOST, DB_NAME y DB_USER explícitamente.");
+    const connection = await mysql.createConnection(config);
+    try {
+        await instalarEsquema(connection);
+        if (process.argv.includes("--crear-admin")) await crearAdministradorInicial(connection);
+        console.log("Esquema instalado o actualizado.");
+    } finally {
+        await connection.end();
+    }
+}
+
+if (require.main === module) {
+    main().catch(error => {
+        console.error("No se pudo preparar el esquema:", error.code || error.message);
+        process.exitCode = 1;
+    });
+}
+
+module.exports = { instalarEsquema };

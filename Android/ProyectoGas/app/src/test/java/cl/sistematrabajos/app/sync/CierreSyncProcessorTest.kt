@@ -8,6 +8,8 @@ import cl.sistematrabajos.app.model.LoginRequest
 import cl.sistematrabajos.app.model.LoginResponse
 import cl.sistematrabajos.app.model.TrabajosResponse
 import cl.sistematrabajos.app.network.ApiService
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.async
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.map
@@ -35,7 +37,7 @@ class CierreSyncProcessorTest {
         }
 
         override suspend fun getPendingSync(): List<CierrePendienteEntity> =
-            items.value.filter { !it.synced }
+            items.value.filter { !it.synced && it.syncIssue != "INTERVENTION" }
 
         override fun observePendingTrabajoIds(): Flow<List<Int>> =
             items.map { list -> list.filter { !it.synced }.map { it.trabajoId } }
@@ -44,6 +46,10 @@ class CierreSyncProcessorTest {
             items.value = items.value.map {
                 if (it.clientEventId == clientEventId) it.copy(synced = true) else it
             }
+        }
+
+        override suspend fun setSyncIssue(clientEventId: String, issue: String) {
+            items.value = items.value.map { if (it.clientEventId == clientEventId) it.copy(syncIssue = issue) else it }
         }
 
         override suspend fun getByClientEventId(clientEventId: String): CierrePendienteEntity? =
@@ -100,7 +106,8 @@ class CierreSyncProcessorTest {
         resultado = "COMPLETADO",
         numeroSello = null,
         fotoLocalPath = fotoPath,
-        synced = false
+        synced = false,
+        owner = "usuario:7"
     )
 
     @Test
@@ -124,6 +131,7 @@ class CierreSyncProcessorTest {
             Response.success(
                 CierreResponse(
                     success = true,
+                    clientEventId = entidad.clientEventId,
                     idempotente = false,
                     trabajoId = trabajoId,
                     lecturaOcrId = 501,
@@ -132,7 +140,7 @@ class CierreSyncProcessorTest {
             )
         }
 
-        val processor = CierreSyncProcessor(queue, api)
+        val processor = CierreSyncProcessor(queue, api, "usuario:7", { true })
         val outcome = processor.syncPending()
 
         assertEquals(SyncOutcome.SUCCESS, outcome)
@@ -158,7 +166,7 @@ class CierreSyncProcessorTest {
                 throw IOException("Sin conexión a internet")
             }
 
-            val processor = CierreSyncProcessor(queue, api)
+            val processor = CierreSyncProcessor(queue, api, "usuario:7", { true })
             val outcome = processor.syncPending()
 
             assertEquals(SyncOutcome.RETRY, outcome)
@@ -183,7 +191,7 @@ class CierreSyncProcessorTest {
                 Response.error(400, "{\"success\":false}".toResponseBody("application/json".toMediaType()))
             }
 
-            val processor = CierreSyncProcessor(queue, api)
+            val processor = CierreSyncProcessor(queue, api, "usuario:7", { true })
             val outcome = processor.syncPending()
 
             assertEquals(SyncOutcome.FAILURE, outcome)
@@ -214,11 +222,11 @@ class CierreSyncProcessorTest {
                 if (trabajoId == 10) {
                     Response.error(400, "{\"success\":false}".toResponseBody("application/json".toMediaType()))
                 } else {
-                    Response.success(CierreResponse(success = true, trabajoId = trabajoId))
+                    confirmed(cierreGood)
                 }
             }
 
-            val processor = CierreSyncProcessor(queue, api)
+            val processor = CierreSyncProcessor(queue, api, "usuario:7", { true })
             val outcome = processor.syncPending()
 
             assertEquals(SyncOutcome.FAILURE, outcome)
@@ -226,7 +234,7 @@ class CierreSyncProcessorTest {
             assertTrue(queue.getByClientEventId("evt-good-2")?.synced == true)
             assertTrue(fotoBad.exists())
             assertFalse(fotoGood.exists())
-            assertEquals(listOf("evt-bad-1"), queue.getPendingSync().map { it.clientEventId })
+            assertEquals("INTERVENTION", queue.getByClientEventId("evt-bad-1")?.syncIssue)
         } finally {
             fotoBad.delete()
             fotoGood.delete()
@@ -237,15 +245,87 @@ class CierreSyncProcessorTest {
         val foto = createTempPhoto()
         try {
             val item = crearCierrePendiente(fotoPath = foto.absolutePath)
-            for (respuesta in listOf(null, CierreResponse(success = true, trabajoId = item.trabajoId + 1))) {
+            for (respuesta in listOf(null, confirmed(item).body()?.copy(trabajoId = item.trabajoId + 1),
+                confirmed(item).body()?.copy(clientEventId = "otro-evento"),
+                confirmed(item).body()?.copy(clientEventId = null),
+                confirmed(item).body()?.copy(fotoUrl = null))) {
                 val cola = FakeQueueStore(listOf(item))
                 val api = FakeSyncApiService { _, _, _ -> Response.success(respuesta) }
-                assertEquals(SyncOutcome.RETRY, CierreSyncProcessor(cola, api).syncPending())
-                assertEquals(listOf(item), cola.getPendingSync())
+                assertEquals(SyncOutcome.RETRY, CierreSyncProcessor(cola, api, "usuario:7", { true }).syncPending())
+                assertEquals(listOf(item.copy(syncIssue = "RETRY")), cola.getPendingSync())
                 assertTrue(foto.exists())
             }
         } finally {
             foto.delete()
         }
     }
+
+    @Test
+    fun `sesiones antiguas y filas ajenas o heredadas quedan intactas hasta regresar el titular`() = runTest {
+        val fotos = List(3) { createTempPhoto() }
+        try {
+            val propio = crearCierrePendiente(clientEventId = "propio", fotoPath = fotos[0].path)
+            val ajeno = crearCierrePendiente(clientEventId = "ajeno", fotoPath = fotos[1].path).copy(owner = "usuario:8")
+            val heredado = crearCierrePendiente(clientEventId = "heredado", fotoPath = fotos[2].path).copy(owner = null)
+            val cola = FakeQueueStore(listOf(propio, ajeno, heredado))
+            var usuarioActual = "usuario:7"
+            var envios = 0
+            val api = FakeSyncApiService { _, _, _ ->
+                envios++
+                usuarioActual = "usuario:8"
+                confirmed(propio)
+            }
+            val anterior = CierreSyncProcessor(cola, api, "usuario:7", { usuarioActual == "usuario:7" })
+            anterior.syncPending()
+            anterior.syncPending()
+            assertEquals(1, envios)
+            assertTrue(fotos.all { it.exists() })
+            assertFalse(cola.getByClientEventId("propio")!!.synced)
+
+            usuarioActual = "usuario:7"
+            val nuevo = CierreSyncProcessor(cola, FakeSyncApiService { _, _, _ ->
+                envios++
+                confirmed(propio)
+            }, "usuario:7", { true })
+            assertEquals(SyncOutcome.SUCCESS, nuevo.syncPending())
+            assertEquals(2, envios)
+            assertFalse(fotos[0].exists())
+            assertTrue(fotos[1].exists() && fotos[2].exists())
+        } finally {
+            fotos.forEach { it.delete() }
+        }
+    }
+
+    @Test
+    fun `dos workers concurrentes producen un solo envío confirmado`() = runTest {
+        val foto = createTempPhoto()
+        try {
+            val item = crearCierrePendiente(fotoPath = foto.path)
+            val cola = FakeQueueStore(listOf(item))
+            val envioIniciado = CompletableDeferred<Unit>()
+            val confirmar = CompletableDeferred<Unit>()
+            var envios = 0
+            val api = FakeSyncApiService { _, _, _ ->
+                envios++
+                envioIniciado.complete(Unit)
+                confirmar.await()
+                confirmed(item)
+            }
+            val primero = async { CierreSyncProcessor(cola, api, item.owner!!, { true }).syncPending() }
+            envioIniciado.await()
+            val segundo = async { CierreSyncProcessor(cola, api, item.owner!!, { true }).syncPending() }
+            confirmar.complete(Unit)
+            assertEquals(SyncOutcome.SUCCESS, primero.await())
+            assertEquals(SyncOutcome.SUCCESS, segundo.await())
+            assertEquals(1, envios)
+            assertFalse(foto.exists())
+        } finally {
+            foto.delete()
+        }
+    }
+
+    private fun confirmed(item: CierrePendienteEntity) = Response.success(
+        CierreResponse(success = true, clientEventId = item.clientEventId, trabajoId = item.trabajoId,
+            lecturaOcrId = 501, fotoUrl = "202611/cierre.jpg")
+    )
 }

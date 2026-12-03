@@ -112,7 +112,7 @@ async function obtenerAlertas(req, res) {
             data: rows
         });
     } catch (error) {
-        console.error("Error al obtener alertas:", error);
+        console.error("Error al obtener alertas:", error.code || error.name);
         return res.status(500).json({
             success: false,
             message: "Error al obtener alertas de discrepancia"

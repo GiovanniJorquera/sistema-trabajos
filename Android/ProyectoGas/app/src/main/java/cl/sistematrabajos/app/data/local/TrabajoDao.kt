@@ -12,29 +12,30 @@ interface TrabajoDao {
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun upsertAll(items: List<TrabajoEntity>)
 
-    @Query("DELETE FROM trabajos_cache")
-    suspend fun clearAll()
+    @Query("DELETE FROM trabajos_por_usuario WHERE owner = :owner")
+    suspend fun clearAll(owner: String)
 
     @Transaction
-    suspend fun replaceAll(items: List<TrabajoEntity>) {
-        clearAll()
+    suspend fun replaceAll(owner: String, items: List<TrabajoEntity>) {
+        clearAll(owner)
         upsertAll(items)
     }
 
-    @Query("SELECT * FROM trabajos_cache ORDER BY fecha DESC, hora DESC")
-    suspend fun getAll(): List<TrabajoEntity>
+    @Query("SELECT * FROM trabajos_por_usuario WHERE owner = :owner ORDER BY fecha DESC, hora DESC")
+    suspend fun getAll(owner: String): List<TrabajoEntity>
 
-    @Query("SELECT * FROM trabajos_cache WHERE id = :id LIMIT 1")
-    suspend fun getById(id: Int): TrabajoEntity?
+    @Query("SELECT * FROM trabajos_por_usuario WHERE owner = :owner AND id = :id LIMIT 1")
+    suspend fun getById(owner: String, id: Int): TrabajoEntity?
 
-    @Query("UPDATE trabajos_cache SET accion = :accion, resultado = :resultado, updatedAtEpochMs = :updatedAtEpochMs WHERE id = :id")
+    @Query("UPDATE trabajos_por_usuario SET accion = :accion, resultado = :resultado, updatedAtEpochMs = :updatedAtEpochMs WHERE owner = :owner AND id = :id")
     suspend fun updateClosureStatus(
+        owner: String,
         id: Int,
         accion: String,
         resultado: String,
         updatedAtEpochMs: Long = System.currentTimeMillis()
     )
 
-    @Query("SELECT COUNT(*) FROM trabajos_cache")
-    suspend fun count(): Int
+    @Query("SELECT COUNT(*) FROM trabajos_por_usuario WHERE owner = :owner")
+    suspend fun count(owner: String): Int
 }

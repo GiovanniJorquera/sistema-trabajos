@@ -9,10 +9,14 @@ import cl.sistematrabajos.app.data.repository.AuthRepository
 import cl.sistematrabajos.app.data.repository.TrabajosRepository
 import cl.sistematrabajos.app.model.Trabajo
 import cl.sistematrabajos.app.network.NetworkResult
+import cl.sistematrabajos.app.sync.NoOpSyncScheduler
+import cl.sistematrabajos.app.sync.SyncScheduler
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import java.text.SimpleDateFormat
 import java.util.Date
@@ -21,8 +25,24 @@ import java.util.Locale
 class HomeViewModel(
     private val authRepository: AuthRepository,
     private val trabajosRepository: TrabajosRepository,
-    private val cierreQueueStore: CierreQueueStore = EmptyCierreQueueStore
+    private val cierreQueueStore: CierreQueueStore = EmptyCierreQueueStore,
+    syncScheduler: SyncScheduler = NoOpSyncScheduler
 ) : ViewModel() {
+
+    data class EstadoSync(val pendientes: Int = 0, val reintentos: Int = 0,
+        val intervenciones: Int = 0, val sincronizados: Int = 0, val activo: Boolean = false)
+
+    val estadoSync = combine(
+        cierreQueueStore.observePendingCierres(), cierreQueueStore.observeSyncedCount(), syncScheduler.observeActive()
+    ) { pendientes, sincronizados, activo ->
+        EstadoSync(
+            pendientes.count { it.syncIssue == null },
+            pendientes.count { it.syncIssue == "RETRY" },
+            pendientes.count { it.syncIssue == "INTERVENTION" },
+            sincronizados,
+            activo
+        )
+    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), EstadoSync())
 
     val usuarioNombreFlow = authRepository.usuarioNombreFlow
 

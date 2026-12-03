@@ -1,9 +1,10 @@
 package cl.sistematrabajos.app.data.local
 
 import androidx.room.Entity
+import androidx.room.Index
 import androidx.room.PrimaryKey
 
-@Entity(tableName = "cierres_pendientes")
+@Entity(tableName = "cierres_pendientes", indices = [Index(value = ["owner", "synced"])])
 data class CierrePendienteEntity(
     @PrimaryKey
     val clientEventId: String,
@@ -21,5 +22,7 @@ data class CierrePendienteEntity(
     val numeroSello: String?,
     val fotoLocalPath: String,
     val synced: Boolean = false,
-    val createdAtEpochMs: Long = System.currentTimeMillis()
+    val createdAtEpochMs: Long = System.currentTimeMillis(),
+    val owner: String? = null,
+    val syncIssue: String? = null
 )

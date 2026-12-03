@@ -82,7 +82,7 @@ fun LoginScreen(
                     }
                 }
 
-                if (BuildConfig.DEBUG) {
+                if (BuildConfig.DEBUG && !BuildConfig.CAPSTONE_LOCAL) {
                     OutlinedButton(
                         onClick = { viewModel.loginDemo() },
                         modifier = Modifier.fillMaxWidth(),

@@ -1,7 +1,6 @@
 package cl.sistematrabajos.app.network
 
 import cl.sistematrabajos.app.data.local.RoomTrabajoCacheStore
-import cl.sistematrabajos.app.data.local.TokenManager
 import cl.sistematrabajos.app.data.repository.AuthRepository
 import cl.sistematrabajos.app.model.CierreResponse
 import cl.sistematrabajos.app.model.ConteosTrabajos
@@ -18,14 +17,14 @@ import okio.Buffer
 import retrofit2.Response
 
 object ApiServiceDecoratorFactory {
-    fun wrap(realApi: ApiService, tokenManager: TokenManager): ApiService {
-        return DemoAwareApiService(realApi, tokenManager)
+    fun wrap(realApi: ApiService, token: String?): ApiService {
+        return DemoAwareApiService(realApi, token)
     }
 }
 
 private class DemoAwareApiService(
     private val realApi: ApiService,
-    private val tokenManager: TokenManager
+    private val token: String?
 ) : ApiService {
 
     private val lock = Any()
@@ -153,7 +152,7 @@ private class DemoAwareApiService(
     )
 
     private fun isDemoSession(): Boolean =
-        tokenManager.getCachedTokenSync() == AuthRepository.DEMO_OFFLINE_TOKEN
+        token == AuthRepository.DEMO_OFFLINE_TOKEN
 
     override suspend fun checkHealth(): Response<HealthResponse> = realApi.checkHealth()
 
@@ -213,6 +212,7 @@ private class DemoAwareApiService(
         return Response.success(
             CierreResponse(
                 success = true,
+                clientEventId = json.get("client_event_id")?.asString,
                 idempotente = false,
                 trabajoId = trabajoId,
                 lecturaOcrId = trabajoId * 10,

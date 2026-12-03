@@ -1,4 +1,4 @@
-<app-oficina-layout [usuario]="usuarioActual?.nombre_usuario" [rol]="usuarioActual?.rol" [mostrarBusqueda]="true"
+<app-oficina-layout [usuario]="usuarioActual?.nombre_usuario" [rol]="usuarioActual?.rol" [mostrarBusqueda]="!soloAlertas" [mostrarConexion]="true"
   [busqueda]="busqueda" [apiDisponible]="apiDisponible" [filtros]="filtrosSidebar" [vista]="vistaActual"
   [total]="totalGeneral" [cuadrillas]="cuadrillas" (busquedaChange)="busqueda = $event"
   (buscar)="buscarGlobal()" (cambiarVista)="cambiarVista($event)" (salir)="cerrarSesion()">
@@ -21,10 +21,10 @@
     <div *ngIf="mensajeError" class="apple-callout-error" role="alert">{{ mensajeError }}</div>
     <p *ngIf="mensajeDespacho" class="mensaje-despacho" role="status">{{ mensajeDespacho }}</p>
 
-    <app-trabajos-kpi [vista]="vistaActual" [conteos]="conteos" [total]="totalGeneral" (cambiar)="cambiarVista($event)" />
+    <app-trabajos-kpi *ngIf="!soloAlertas" [vista]="vistaActual" [conteos]="conteos" [total]="totalGeneral" (cambiar)="cambiarVista($event)" />
 
     <div class="apple-controls-toolbar">
-      <div class="apple-segmented-cluster" role="group" aria-label="Filtros rápidos">
+      <div *ngIf="!soloAlertas" class="apple-segmented-cluster" role="group" aria-label="Filtros rápidos">
         <button *ngFor="let vista of vistas.slice(0, 5)" type="button" class="segment-btn"
           [class.segment-btn-active]="vistaActual === vista.clave" [attr.aria-pressed]="vistaActual === vista.clave"
           (click)="cambiarVista(vista.clave)">{{ vista.etiqueta }}</button>
@@ -167,7 +167,7 @@
 					<img [src]="fotoObjectUrl" [class.expanded]="fotoAmpliada" alt="Foto de evidencia en terreno">
 				</button>
 				<p *ngIf="fotoObjectUrl" class="photo-hint">Selecciona la imagen para {{ fotoAmpliada ? 'reducir' : 'ampliar' }}</p>
-				<p *ngIf="!cargandoFoto && !fotoObjectUrl" class="text-muted">Sin fotografía asociada.</p>
+				<p *ngIf="!cargandoFoto && !fotoObjectUrl" class="text-muted">{{ alertaSeleccionada.foto_url ? 'No se pudo abrir la fotografía de Evidencia.' : 'Sin fotografía asociada.' }}</p>
 			</div>
 
 			<div class="comparison-box">

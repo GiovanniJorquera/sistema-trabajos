@@ -44,6 +44,7 @@ data class HealthResponse(
 
 data class CierreResponse(
     @SerializedName("success") val success: Boolean,
+    @SerializedName("client_event_id") val clientEventId: String? = null,
     @SerializedName("idempotente") val idempotente: Boolean? = null,
     @SerializedName("trabajo_id") val trabajoId: Int? = null,
     @SerializedName("lectura_ocr_id") val lecturaOcrId: Int? = null,

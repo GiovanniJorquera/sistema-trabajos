@@ -25,7 +25,7 @@
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><path stroke-linecap="round" stroke-linejoin="round" d="M12 15V4m-4 4 4-4 4 4M5 14v5a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-5"/></svg>
           </span>
           <strong>Arrastra y suelta tu planilla Excel</strong>
-          <span class="requisitos" id="requisitosArchivo">.xlsx o .xls · Hasta 100 MiB</span>
+          <span class="requisitos" id="requisitosArchivo">.xlsx hasta {{ limiteMiB.xlsx }} MiB · .xls hasta {{ limiteMiB.xls }} MiB</span>
           <input #selector id="archivo" class="visually-hidden" type="file" accept=".xlsx,.xls" tabindex="-1"
             aria-label="Archivo Excel" (change)="onArchivoSeleccionado($event)" [disabled]="cargando">
           <button class="accion" type="button" (click)="selector.click()" [disabled]="cargando" aria-describedby="requisitosArchivo">

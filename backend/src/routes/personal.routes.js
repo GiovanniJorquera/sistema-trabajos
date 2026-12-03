@@ -1,10 +1,7 @@
 
 const express = require("express");
+const admin = require("../middleware/admin.middleware");
 const pool = require("../config/database");
-const {
-    verificarToken,
-    permitirRoles
-} = require("../middleware/auth.middleware");
 
 const router = express.Router();
 
@@ -13,7 +10,7 @@ const router = express.Router();
 // ======================================
 
 // GET: consultar todas las cuadrillas
-router.get("/cuadrillas", verificarToken, async (req, res) => {
+router.get("/cuadrillas", admin, async (req, res) => {
     try {
         const [rows] = await pool.query(`
             SELECT
@@ -40,7 +37,7 @@ router.get("/cuadrillas", verificarToken, async (req, res) => {
             data: rows
         });
     } catch (error) {
-        console.error(error);
+        console.error("Operación de personal fallida", error.code || error.name);
 
         res.status(500).json({
             success: false,
@@ -52,13 +49,12 @@ router.get("/cuadrillas", verificarToken, async (req, res) => {
 // POST: crear una cuadrilla
 router.post(
     "/cuadrillas",
-    verificarToken,
-    permitirRoles("ADMIN"),
+    admin,
     async (req, res) => {
     try {
-        const { nombre } = req.body;
+        const { nombre } = req.body || {};
 
-        if (!nombre || !nombre.trim()) {
+        if (typeof nombre !== "string" || !nombre.trim() || nombre.trim().length > 100) {
             return res.status(400).json({
                 success: false,
                 message: "El nombre de la cuadrilla es obligatorio"
@@ -93,7 +89,7 @@ router.post(
             }
         });
     } catch (error) {
-        console.error(error);
+        console.error("Operación de personal fallida", error.code || error.name);
 
         res.status(500).json({
             success: false,
@@ -108,7 +104,7 @@ router.post(
 // ======================================
 
 // GET: consultar todos los trabajadores
-router.get("/trabajadores", verificarToken, async (req, res) => {
+router.get("/trabajadores", admin, async (req, res) => {
     try {
         const [rows] = await pool.query(`
             SELECT
@@ -130,7 +126,7 @@ router.get("/trabajadores", verificarToken, async (req, res) => {
             data: rows
         });
     } catch (error) {
-        console.error(error);
+        console.error("Operación de personal fallida", error.code || error.name);
 
         res.status(500).json({
             success: false,
@@ -142,13 +138,12 @@ router.get("/trabajadores", verificarToken, async (req, res) => {
 // POST: crear un trabajador
 router.post(
     "/trabajadores",
-    verificarToken,
-    permitirRoles("ADMIN"),
+    admin,
     async (req, res) => {
     try {
-        const { codigo, nombre, cuadrilla_id } = req.body;
+        const { codigo, nombre, cuadrilla_id } = req.body || {};
 
-        if (!nombre || !nombre.trim()) {
+        if (typeof nombre !== "string" || !nombre.trim() || nombre.trim().length > 100) {
             return res.status(400).json({
                 success: false,
                 message: "El nombre es obligatorio"
@@ -156,9 +151,10 @@ router.post(
         }
 
         const nombreLimpio = nombre.trim();
-        const codigoLimpio = codigo
-            ? codigo.trim()
-            : null;
+        if (codigo != null && (typeof codigo !== "string" || codigo.trim().length > 20)) {
+            return res.status(400).json({ success: false, message: "Código de Trabajador no válido" });
+        }
+        const codigoLimpio = codigo?.trim() || null;
 
         if (codigoLimpio) {
             const [existentes] = await pool.query(
@@ -218,7 +214,7 @@ router.post(
             }
         });
     } catch (error) {
-        console.error(error);
+        console.error("Operación de personal fallida", error.code || error.name);
 
         res.status(500).json({
             success: false,
