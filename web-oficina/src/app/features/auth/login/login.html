@@ -18,21 +18,21 @@
           <form (ngSubmit)="iniciarSesion()">
             
             <div class="mb-3">
-              <label class="form-label">Usuario</label>
+              <label class="form-label" for="nombreUsuario">Usuario</label>
               <input 
                 type="text" 
                 class="form-control" 
-                name="nombre_usuario"
+                id="nombreUsuario" name="nombre_usuario" autocomplete="username"
                 [(ngModel)]="credenciales.nombre_usuario" 
                 required>
             </div>
 
             <div class="mb-4">
-              <label class="form-label">Contraseña</label>
+              <label class="form-label" for="contrasena">Contraseña</label>
               <input 
                 type="password" 
                 class="form-control" 
-                name="password"
+                id="contrasena" name="password" autocomplete="current-password"
                 [(ngModel)]="credenciales.password" 
                 required>
             </div>

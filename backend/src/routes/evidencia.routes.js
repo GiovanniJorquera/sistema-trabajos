@@ -1,4 +1,5 @@
 const express = require("express");
+const path = require("node:path");
 const { verificarToken } = require("../middleware/auth.middleware");
 const pool = require("../config/database");
 const { permisos, trabajoEnAlcance } = require("../middleware/permisos");
@@ -36,7 +37,7 @@ router.get("/:periodo/:archivo", verificarToken, async (req, res) => {
     const ruta = await archivoEvidenciaLegible(periodo + "/" + archivo);
     if (!ruta) return res.status(404).json({ success: false, message: "Evidencia no encontrada" });
     res.set("Cache-Control", "private, no-store");
-    return res.sendFile(ruta, { cacheControl: false });
+    return res.sendFile(path.basename(ruta), { root: path.dirname(ruta), cacheControl: false });
 });
 
 module.exports = router;

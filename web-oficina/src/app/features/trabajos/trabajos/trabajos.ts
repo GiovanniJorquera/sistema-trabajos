@@ -62,6 +62,7 @@ export class TrabajosComponent implements OnInit, OnDestroy {
   private consulta?: Subscription;
   private consultaFoto?: Subscription;
 
+  get soloAlertas(): boolean { return this.usuarioActual?.rol === 'OFICINA'; }
   get puedeDespachar(): boolean { return this.usuarioActual?.rol === 'ADMIN'; }
   get puedeRevisar(): boolean { return ['ADMIN', 'OFICINA'].includes(this.usuarioActual?.rol); }
 
@@ -72,7 +73,7 @@ export class TrabajosComponent implements OnInit, OnDestroy {
     const colores = ['blue', 'amber', 'rose', 'emerald', 'slate', 'alerta'];
     return this.vistas.map(({ clave }, i) => ({
       clave, etiqueta: etiquetas[i], color: colores[i], total: this.conteoTab(clave)
-    })).filter(item => item.clave !== 'ALERTAS' || this.puedeRevisar);
+    })).filter(item => item.clave === 'ALERTAS' ? this.puedeRevisar : !this.soloAlertas);
   }
 
   get tituloVista(): string {
@@ -183,6 +184,7 @@ export class TrabajosComponent implements OnInit, OnDestroy {
   ngOnInit(): void {
     this.authService.usuarioActual$.pipe(takeUntilDestroyed(this.destroy)).subscribe(user => {
       this.usuarioActual = user;
+      if (this.soloAlertas) this.vistaActual = 'ALERTAS';
     });
     this.cargarTrabajos();
     if (this.puedeRevisar) this.cargarAlertas();
@@ -197,6 +199,7 @@ export class TrabajosComponent implements OnInit, OnDestroy {
   }
 
   cargarTrabajos(): void {
+    if (this.soloAlertas) return;
     this.cargando = true;
     this.mensajeError = '';
 
@@ -256,6 +259,7 @@ export class TrabajosComponent implements OnInit, OnDestroy {
   }
 
   cambiarVista(vista: string): void {
+    if (this.soloAlertas && vista !== 'ALERTAS') return;
     if (this.vistaActual !== vista) {
       this.vistaActual = vista;
       this.offset = 0;

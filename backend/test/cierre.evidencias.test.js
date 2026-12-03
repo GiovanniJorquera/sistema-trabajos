@@ -60,7 +60,7 @@ describe("POST /api/trabajos/:id/cierre y GET /api/evidencias", () => {
         originalQuery = pool.query;
         originalExecute = pool.execute;
         originalUploadsDir = process.env.UPLOADS_DIR;
-        tempUploadsDir = fs.mkdtempSync(path.join(os.tmpdir(), "evidencias-test-"));
+        tempUploadsDir = fs.mkdtempSync(path.join(os.tmpdir(), ".evidencias-test-"));
         process.env.UPLOADS_DIR = tempUploadsDir;
 
         server = http.createServer(app);
