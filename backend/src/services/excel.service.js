@@ -1,17 +1,24 @@
-
 const XLSX = require("xlsx");
+const { readFileSync, statSync } = require("node:fs");
+const { PlanillaInvalida, validarContenedor, MAX_ARCHIVO, MAX_FILAS, MAX_COLUMNAS, MAX_CELDAS } = require("./planilla-limites");
 
-class PlanillaInvalida extends Error {}
-
-function leerLibro(origen) {
-    if (typeof origen === "string") {
-        return XLSX.readFile(origen, { cellDates: true });
+function leerPrimeraHoja(origen) {
+    if (typeof origen === "string" && statSync(origen).size > MAX_ARCHIVO) {
+        throw new PlanillaInvalida("La planilla supera 25 MiB");
     }
-
-    return XLSX.read(origen, {
-        type: "buffer",
-        cellDates: true
-    });
+    const datos = typeof origen === "string" ? readFileSync(origen) : Buffer.from(origen);
+    validarContenedor(datos);
+    const libro = XLSX.read(datos, { type: "buffer", cellDates: true, sheets: 0, sheetRows: MAX_FILAS + 2 });
+    const nombreHoja = libro.SheetNames[0];
+    const hoja = libro.Sheets[nombreHoja];
+    if (!hoja?.["!ref"]) throw new PlanillaInvalida("La primera hoja no contiene registros");
+    const { s, e } = XLSX.utils.decode_range(hoja["!fullref"] || hoja["!ref"]);
+    const filas = e.r - s.r + 1;
+    const columnas = e.c - s.c + 1;
+    if (filas > MAX_FILAS + 1 || columnas > MAX_COLUMNAS || filas * columnas > MAX_CELDAS) {
+        throw new PlanillaInvalida("La primera hoja supera el límite de filas, columnas o celdas");
+    }
+    return { nombreHoja, hoja };
 }
 
 // Normaliza encabezados, acciones y estados para compararlos.
@@ -207,14 +214,8 @@ function obtenerPeriodoYYYYMM(fechaNormalizada) {
 }
 
 function procesarExcelLecturas(origen, tipo) {
-    const libro = leerLibro(origen);
-    const nombreHoja = libro.SheetNames[0];
-
-    if (!nombreHoja) {
-        throw new PlanillaInvalida("El Excel no contiene hojas");
-    }
-
-    const filas = XLSX.utils.sheet_to_json(libro.Sheets[nombreHoja], {
+    const { nombreHoja, hoja } = leerPrimeraHoja(origen);
+    const filas = XLSX.utils.sheet_to_json(hoja, {
         defval: "",
         raw: false
     });
@@ -347,15 +348,7 @@ function procesarExcel(origen, tipo = "LECTURA") {
         throw new PlanillaInvalida("El tipo debe ser CORTE o REPOSICION");
     }
 
-    const libro = leerLibro(origen);
-
-    const nombreHoja = libro.SheetNames[0];
-
-    if (!nombreHoja) {
-        throw new PlanillaInvalida("El Excel no contiene hojas");
-    }
-
-    const hoja = libro.Sheets[nombreHoja];
+    const { nombreHoja, hoja } = leerPrimeraHoja(origen);
 
     const filas = XLSX.utils.sheet_to_json(hoja, {
         defval: "",

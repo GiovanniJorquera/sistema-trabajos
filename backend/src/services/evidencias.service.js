@@ -27,7 +27,16 @@ async function guardarFotoEvidencia({ buffer, trabajoId, cerradoEnDate }) {
 
     const nombreArchivo = `trabajo-${trabajoId}-${crypto.randomUUID()}.jpg`;
     const rutaCompleta = path.join(dirPeriodo, nombreArchivo);
-    await fs.promises.writeFile(rutaCompleta, buffer);
+    const archivo = await fs.promises.open(rutaCompleta, "wx");
+    try {
+        await archivo.writeFile(buffer);
+        await archivo.sync();
+    } catch (error) {
+        await archivo.close().catch(() => {});
+        await fs.promises.unlink(rutaCompleta).catch(() => {});
+        throw error;
+    }
+    await archivo.close();
 
     return `${periodo}/${nombreArchivo}`;
 }
@@ -36,7 +45,24 @@ function retirarFotoEvidencia(fotoUrl) {
     return fs.promises.unlink(path.join(getUploadsDir(), fotoUrl));
 }
 
+async function archivoEvidenciaLegible(fotoUrl) {
+    if (typeof fotoUrl !== "string" || !/^\d{6}\/[a-zA-Z0-9._-]+$/.test(fotoUrl) || fotoUrl.includes("..")) return null;
+    try {
+        const raiz = getUploadsDir();
+        const [realRaiz, archivo] = await Promise.all([
+            fs.promises.realpath(raiz), fs.promises.realpath(path.resolve(raiz, fotoUrl))
+        ]);
+        if (!archivo.startsWith(realRaiz + path.sep)) return null;
+        if (!(await fs.promises.stat(archivo)).isFile()) return null;
+        await fs.promises.access(archivo, fs.constants.R_OK);
+        return archivo;
+    } catch {
+        return null;
+    }
+}
+
 module.exports = {
+    archivoEvidenciaLegible,
     retirarFotoEvidencia,
     getUploadsDir,
     obtenerPeriodoYYYYMM,

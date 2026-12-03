@@ -12,6 +12,14 @@ function crearLibroBuffer(filas, nombreHoja = "Lecturas") {
 }
 
 describe("excel.service - LECTURA", () => {
+    it("rechaza contenedores ZIP inconsistentes antes de procesar la hoja", () => {
+        const archivo = crearLibroBuffer([{ "Id Servicio": "12", "Clave Lect.": "LECTURA EFECTIVA" }]);
+        assert.throws(() => procesarExcel(archivo.subarray(0, archivo.length - 1)), /ZIP válido/);
+        const central = archivo.indexOf(Buffer.from("504b0102", "hex"));
+        const exagerado = Buffer.from(archivo);
+        exagerado.writeUInt32LE(256 * 1024 * 1024, central + 24);
+        assert.throws(() => procesarExcel(exagerado), /ZIP válido/);
+    });
     it("mapea LECTURA EFECTIVA a COMPLETADO, preserva Clave Obs. sin alterar resultado y construye Aviso idServicio-YYYYMM", () => {
         const buffer = crearLibroBuffer([
             {

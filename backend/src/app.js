@@ -12,14 +12,19 @@ const alertasRoutes = require("./routes/alertas.routes");
 const administracionRoutes = require("./routes/administracion.routes");
 
 const app = express();
+const proxyHops = Number(process.env.TRUST_PROXY_HOPS || 0);
+if (!Number.isSafeInteger(proxyHops) || proxyHops < 0) throw new Error("TRUST_PROXY_HOPS inválido.");
+app.set("trust proxy", proxyHops);
 
+const origenesPermitidos = new Set((process.env.CORS_ORIGINS || "").split(",").map(origen => origen.trim()).filter(Boolean));
 app.use(cors({
-    origin: "*",
+    origin: (origen, done) => done(null, Boolean(origen && origenesPermitidos.has(origen))),
     methods: ["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
     allowedHeaders: ["Content-Type", "Authorization"]
 }));
-app.use(express.json({ limit: "100mb" }));
-app.use(express.urlencoded({ limit: "100mb", extended: true }));
+app.disable("x-powered-by");
+app.use(express.json({ limit: "1mb" }));
+app.use(express.urlencoded({ limit: "1mb", extended: false, parameterLimit: 5000 }));
 
 app.use("/api/health", healthRoutes);
 app.use("/api", personalRoutes);
@@ -29,5 +34,15 @@ app.use("/api/trabajos", trabajoRoutes);
 app.use("/api/evidencias", evidenciaRoutes);
 app.use("/api/alertas", alertasRoutes);
 app.use("/api", administracionRoutes);
+
+app.use((error, _req, res, next) => {
+    if (res.headersSent) return next(error);
+    const status = error.code === "LIMIT_FILE_SIZE" || error.type === "entity.too.large" ? 413 :
+        error.name === "MulterError" || error.type === "entity.parse.failed" ? 400 : 500;
+    if (status === 500) console.error("Error al procesar solicitud", error.code || error.name);
+    const message = { 400: "La solicitud no es válida", 413: "La solicitud supera el tamaño permitido",
+        500: "No se pudo procesar la solicitud" }[status];
+    res.status(status).json({ success: false, message });
+});
 
 module.exports = app;

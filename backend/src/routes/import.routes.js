@@ -1,5 +1,8 @@
 
 const express = require("express");
+const { permisos } = require("../middleware/permisos");
+const { limitarFrecuencia } = require("../middleware/frecuencia");
+const { MAX_ARCHIVO } = require("../services/planilla-limites");
 const multer = require("multer");
 const os = require("os");
 const path = require("path");
@@ -81,7 +84,7 @@ const upload = multer({
         }
     }),
     limits: {
-        fileSize: 100 * 1024 * 1024,
+        fileSize: MAX_ARCHIVO,
         files: 1,
         fields: 1,
         fieldSize: 100,
@@ -104,9 +107,20 @@ const upload = multer({
     }
 });
 
+const limitarImportacion = limitarFrecuencia({ maximo: 12, ventanaMs: 10 * 60_000,
+    clave: req => req.usuario.id, mensaje: "Demasiadas solicitudes de Importación. Intenta más tarde." });
+let importacionesEnCurso = 0;
+
 function cargarArchivo(req, res, next) {
+    if (importacionesEnCurso >= 2) {
+        res.set("Retry-After", "30");
+        return res.status(429).json({ success: false, message: "Hay importaciones en curso. Intenta más tarde." });
+    }
+    importacionesEnCurso++;
+    res.once("close", () => { importacionesEnCurso--; });
     upload.single("archivo")(req, res, error => {
-        if (error) return res.status(400).json({ success: false, message: error.message });
+        if (error?.code === "LIMIT_FILE_SIZE") return next(error);
+        if (error) return res.status(400).json({ success: false, message: "Archivo o formulario de Importación no válido" });
         next();
     });
 }
@@ -139,7 +153,7 @@ async function limpiarArchivo(filePath) {
     }
 }
 
-router.post("/validar", verificarToken, permitirRoles("ADMIN"), cargarArchivo, async (req, res) => {
+router.post("/validar", verificarToken, permitirRoles(...permisos.importacion), limitarImportacion, cargarArchivo, async (req, res) => {
     try {
         const planilla = leerPlanilla(req, res);
         if (!planilla) return;
@@ -162,7 +176,7 @@ router.post("/validar", verificarToken, permitirRoles("ADMIN"), cargarArchivo, a
     }
 });
 
-router.post("/preview", verificarToken, permitirRoles("ADMIN"), cargarArchivo, async (req, res) => {
+router.post("/preview", verificarToken, permitirRoles(...permisos.importacion), limitarImportacion, cargarArchivo, async (req, res) => {
         let connection;
         try {
             const planilla = leerPlanilla(req, res);

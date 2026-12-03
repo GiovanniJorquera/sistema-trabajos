@@ -1,5 +1,5 @@
 const mysql = require("mysql2/promise");
-require("dotenv").config();
+const opcionesDb = require("./src/config/opciones-db");
 
 const columnas = [
     ["direccion", "VARCHAR(255) NULL"],
@@ -9,44 +9,38 @@ const columnas = [
     ["coordenada_y", "VARCHAR(50) NULL"]
 ];
 
-async function migrar() {
-    let connection;
+async function migrarUbicacion(connection) {
+    for (const [nombre, tipo] of columnas) {
+        const [existentes] = await connection.execute(
+            "SELECT COLUMN_NAME FROM information_schema.COLUMNS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'trabajos' AND COLUMN_NAME = ?",
+            [nombre]
+        );
 
-    try {
-        connection = await mysql.createConnection({
-            host: process.env.DB_HOST,
-            port: Number(process.env.DB_PORT || 17293),
-            user: process.env.DB_USER,
-            password: process.env.DB_PASSWORD,
-            database: process.env.DB_NAME,
-            ssl: process.env.DB_SSL === "true"
-                ? { rejectUnauthorized: false }
-                : false
-        });
-
-        for (const [nombre, tipo] of columnas) {
-            const [existentes] = await connection.execute(
-                "SHOW COLUMNS FROM trabajos LIKE ?",
-                [nombre]
+        if (existentes.length === 0) {
+            await connection.query(
+                `ALTER TABLE trabajos ADD COLUMN ${nombre} ${tipo}`
             );
-
-            if (existentes.length === 0) {
-                await connection.query(
-                    `ALTER TABLE trabajos ADD COLUMN ${nombre} ${tipo}`
-                );
-                console.log(`Columna ${nombre} agregada.`);
-            }
-        }
-
-        console.log("Migración de ubicación de trabajos completada.");
-    } catch (error) {
-        console.error("Error al migrar columnas de trabajos:", error);
-        process.exitCode = 1;
-    } finally {
-        if (connection) {
-            await connection.end();
+            console.log(`Columna ${nombre} agregada.`);
         }
     }
 }
 
-migrar();
+async function main() {
+    require("dotenv").config();
+    const connection = await mysql.createConnection(opcionesDb());
+    try {
+        await migrarUbicacion(connection);
+        console.log("Migración de ubicación de trabajos completada.");
+    } finally {
+        await connection.end();
+    }
+}
+
+if (require.main === module) {
+    main().catch(error => {
+        console.error("Error al migrar columnas de trabajos:", error.code || error.message);
+        process.exitCode = 1;
+    });
+}
+
+module.exports = { migrarUbicacion };

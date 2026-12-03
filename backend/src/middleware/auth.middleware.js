@@ -1,32 +1,35 @@
 
 const jwt = require("jsonwebtoken");
 
-function verificarToken(req, res, next) {
-    const encabezado = req.headers.authorization;
+const sesiones = require("../services/sesiones.service");
+const { roles } = require("./permisos");
 
-    if (!encabezado || !encabezado.startsWith("Bearer ")) {
-        return res.status(401).json({
-            success: false,
-            message: "Debes iniciar sesión"
-        });
-    }
+const tokenInvalido = res => res.status(401).json({ success: false, message: "Token inválido o vencido" });
 
-    const token = encabezado.split(" ")[1];
+async function verificarToken(req, res, next) {
+    const encabezado = req.get("Authorization");
+    const token = /^Bearer ([^\s]+)$/i.exec(encabezado || "")?.[1];
+    if (!token) return tokenInvalido(res);
 
+    let datos;
     try {
-        const datos = jwt.verify(
-            token,
-            process.env.JWT_SECRET
-        );
-
-        req.usuario = datos;
-        next();
-    } catch (error) {
-        return res.status(401).json({
-            success: false,
-            message: "Token inválido o vencido"
-        });
+        datos = jwt.verify(token, process.env.JWT_SECRET, { algorithms: ["HS256"], maxAge: "24h" });
+        if (!Number.isSafeInteger(datos.id) || datos.id <= 0 || !Number.isFinite(datos.exp)) return tokenInvalido(res);
+    } catch {
+        return tokenInvalido(res);
     }
+
+    const cuenta = await sesiones.buscarCuenta(datos.id);
+    if (!cuenta?.activo || cuenta.rol !== datos.rol || !roles.has(cuenta.rol) ||
+        cuenta.version_sesion !== (datos.version_sesion ?? 0) ||
+        (cuenta.rol === "TRABAJADOR" && cuenta.trabajador_id != null && !cuenta.trabajador_activo)) {
+        return tokenInvalido(res);
+    }
+
+    req.usuario = {
+        id: cuenta.id, rol: cuenta.rol, trabajador_id: cuenta.trabajador_id, cuadrilla_id: cuenta.cuadrilla_id
+    };
+    next();
 }
 
 function permitirRoles(...rolesPermitidos) {

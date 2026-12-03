@@ -1,5 +1,6 @@
 const XLSX = require("xlsx");
 const pool = require("../config/database");
+const { permisos, alcanceTrabajador } = require("../middleware/permisos");
 const { registrarAuditoria } = require("../utils/auditoria");
 
 const TIPOS_TRABAJO_VALIDOS = new Set(["CORTE", "REPOSICION", "LECTURA"]);
@@ -8,12 +9,14 @@ const TIPOS_TRABAJO_VALIDOS = new Set(["CORTE", "REPOSICION", "LECTURA"]);
  * Construye el fragmento SQL y parámetros de visibilidad por rol para consultas de trabajos.
  */
 function construirFiltroVisibilidadTrabajos(usuario, { cuadrilla } = {}) {
-  const { rol, trabajador_id, cuadrilla_id } = usuario;
+  const { rol } = usuario;
 
   if (rol === "TRABAJADOR") {
-    if (!trabajador_id) {
+    const alcance = alcanceTrabajador(usuario);
+    if (!alcance) {
       return { error: { status: 403, message: "La cuenta no tiene un trabajador asociado" } };
     }
+    const { trabajadorId: trabajador_id, cuadrillaId: cuadrilla_id } = alcance;
     if (cuadrilla_id) {
       return {
         sql: " AND (t.trabajador_id = ? OR t.cuadrilla_id = ?)",
@@ -30,7 +33,7 @@ function construirFiltroVisibilidadTrabajos(usuario, { cuadrilla } = {}) {
     return { error: { status: 403, message: "Permisos de oficina aún no configurados" } };
   }
 
-  if (rol === "ADMIN" || rol === "CONTADOR") {
+  if (permisos.consultaGlobalTrabajos.includes(rol)) {
     if (cuadrilla) {
       return {
         sql: " AND (tr.nombre LIKE ? OR c.nombre LIKE ? OR c.id = ? OR c.codigo = ?)",
@@ -216,16 +219,19 @@ const obtenerTrabajos = async (req, res) => {
       FALLIDAS: Number(countRows[0].fallidas)
     };
 
-    const whereClause = sql.slice(sql.indexOf("WHERE 1=1"));
-    const countSql = `
-      SELECT COUNT(*) AS total
-      FROM trabajos t
-      LEFT JOIN cuadrillas c ON t.cuadrilla_id = c.id
-      LEFT JOIN trabajadores tr ON t.trabajador_id = tr.id
-      ${whereClause}
-    `;
-    const [totalRows] = await pool.query(countSql, params);
-    const total = Number(totalRows[0].total);
+    let total = conteos.ALL;
+    if (vista) {
+      const whereClause = sql.slice(sql.indexOf("WHERE 1=1"));
+      const countSql = `
+        SELECT COUNT(*) AS total
+        FROM trabajos t
+        LEFT JOIN cuadrillas c ON t.cuadrilla_id = c.id
+        LEFT JOIN trabajadores tr ON t.trabajador_id = tr.id
+        ${whereClause}
+      `;
+      const [totalRows] = await pool.query(countSql, params);
+      total = Number(totalRows[0].total || 0);
+    }
 
     sql += " ORDER BY t.fecha DESC, t.hora DESC LIMIT ? OFFSET ?";
 
@@ -249,7 +255,7 @@ const obtenerTrabajos = async (req, res) => {
       data
     });
   } catch (error) {
-    console.error("Error al consultar trabajos:", error);
+    console.error("Error al consultar trabajos:", error.code || error.name);
 
     res.status(500).json({
       success: false,
@@ -317,7 +323,7 @@ const obtenerTrabajadoresTrabajos = async (req, res) => {
 
     return res.json({ success: true, total: rows.length, data: rows });
   } catch (error) {
-    console.error("Error al consultar trabajos:", error);
+    console.error("Error al consultar trabajos:", error.code || error.name);
     return res.status(500).json({
       success: false,
       message: "Error al consultar trabajos"
@@ -364,7 +370,7 @@ const calcularGanancias = async (req, res) => {
       desglose: filas
     });
   } catch (error) {
-    res.status(500).json({ success: false, message: "Error al calcular ganancias", error: error.message });
+    res.status(500).json({ success: false, message: "Error al calcular ganancias" });
   }
 };
 
@@ -468,7 +474,7 @@ const exportarTrabajosXlsx = async (req, res) => {
     );
     return res.status(200).send(buffer);
   } catch (error) {
-    console.error("Error al exportar trabajos:", error);
+    console.error("Error al exportar trabajos:", error.code || error.name);
     return res.status(500).json({
       success: false,
       message: "Error al exportar novedades"

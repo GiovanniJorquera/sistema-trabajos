@@ -1,7 +1,7 @@
 const { describe, it, beforeEach, afterEach } = require("node:test");
 const assert = require("node:assert/strict");
 const http = require("node:http");
-const jwt = require("jsonwebtoken");
+const jwt = require("../test-support/sesion");
 const XLSX = require("xlsx");
 
 process.env.JWT_SECRET = process.env.JWT_SECRET || "test-jwt-secret";
