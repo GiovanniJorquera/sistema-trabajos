@@ -14,8 +14,6 @@ import java.util.concurrent.TimeUnit
 
 object RetrofitClient {
 
-    private const val BASE_URL = "https://api-sistema-trabajos.onrender.com/"
-
     fun create(tokenManager: TokenManager, session: LocalSession? = null): ApiService {
         val authInterceptor = Interceptor { chain ->
             val request = chain.request()
@@ -47,7 +45,7 @@ object RetrofitClient {
             .build()
 
         return Retrofit.Builder()
-            .baseUrl(BASE_URL)
+            .baseUrl(BuildConfig.API_BASE_URL)
             .client(client)
             .addConverterFactory(GsonConverterFactory.create())
             .build()

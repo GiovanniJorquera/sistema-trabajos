@@ -115,7 +115,18 @@ async function concursar(connection, url, admin, terreno) {
     assert.deepEqual(resueltas.map(r => r.status).sort(), [200, 409]);
     const [[{ resueltas: total }]] = await connection.execute("SELECT COUNT(*) AS resueltas FROM historial_cambios WHERE alerta_id = ?", [alerta.id]);
     assert.ok(total > 0);
-    console.log("Concurrencia MySQL OK", { cierres: cierres.map(r => r.status), resolucionAlerta: resueltas.map(r => r.status) });
+    const libro = XLSX.utils.book_new();
+    XLSX.utils.book_append_sheet(libro, XLSX.utils.json_to_sheet([{ Aviso: "A-FIXTURE", "Id Servicio": "CC-FIXTURE",
+        "Fecha Lectura": "2026-11-01", "Clave Lect.": "", Medidor: "MED-EXCEL" }]), "Datos");
+    const reimportacion = await importar(url, admin, XLSX.write(libro, { type: "buffer", bookType: "xlsx" }), "preview");
+    const body = await reimportacion.json();
+    assert.ok(reimportacion.ok, JSON.stringify(body));
+    assert.equal(body.resumen.protegidos, 1);
+    const [[posterior]] = await connection.execute("SELECT origen_cierre, resultado, medidor FROM trabajos WHERE id = ?", [trabajo.insertId]);
+    assert.deepEqual(posterior, { origen_cierre: "ANDROID", resultado: "COMPLETADO", medidor: "M-NUEVO" });
+    console.log("Concurrencia y reimportación protegida MySQL OK", {
+        cierres: cierres.map(r => r.status), resolucionAlerta: resueltas.map(r => r.status), protegidos: body.resumen.protegidos
+    });
 }
 
 function excel(total, inicio = 0) {

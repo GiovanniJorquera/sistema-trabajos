@@ -4,6 +4,12 @@ plugins {
     alias(libs.plugins.ksp)
 }
 
+val apiBaseUrl = providers.gradleProperty("sistemaTrabajosApiUrl")
+    .orElse("https://api-sistema-trabajos.onrender.com/").get()
+require(Regex("""https://[A-Za-z0-9.-]+(?::[0-9]+)?/(?:[A-Za-z0-9/_-]+/)?""").matches(apiBaseUrl)) {
+    "sistemaTrabajosApiUrl debe ser una URL HTTPS que termine en /"
+}
+
 android {
     namespace = "cl.sistematrabajos.app"
     compileSdk {
@@ -16,6 +22,7 @@ android {
         targetSdk = 37
         versionCode = 1
         versionName = "1.0"
+        buildConfigField("String", "API_BASE_URL", "\"$apiBaseUrl\"")
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
