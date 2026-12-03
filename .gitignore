@@ -16,5 +16,6 @@ Thumbs.db
 
 # Archivos privados y datos de trabajo
 uploads/
+.demo-capstone/
 *.xlsx
 *.xls
