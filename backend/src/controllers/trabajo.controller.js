@@ -4,6 +4,9 @@ const { permisos, alcanceTrabajador } = require("../middleware/permisos");
 const { registrarAuditoria } = require("../utils/auditoria");
 
 const TIPOS_TRABAJO_VALIDOS = new Set(["CORTE", "REPOSICION", "LECTURA"]);
+// Los lotes históricos guardaron el día de Excel como texto. La proyección conserva el dato original.
+const FECHA_TRABAJO = "(CASE WHEN t.fecha REGEXP '^[0-9]{5}$' THEN " +
+  "DATE_FORMAT(DATE_ADD('1899-12-30', INTERVAL CAST(t.fecha AS UNSIGNED) DAY), '%Y-%m-%d') ELSE t.fecha END)";
 
 /**
  * Construye el fragmento SQL y parámetros de visibilidad por rol para consultas de trabajos.
@@ -104,7 +107,7 @@ const obtenerTrabajos = async (req, res) => {
             LIMIT 1
           )
         ) AS medidor,
-        t.fecha,
+        ${FECHA_TRABAJO} AS fecha,
         t.hora,
         t.tipo,
         t.accion,
@@ -144,12 +147,12 @@ const obtenerTrabajos = async (req, res) => {
     }
 
     if (fecha_desde) {
-      sql += " AND t.fecha >= ?";
+      sql += ` AND ${FECHA_TRABAJO} >= ?`;
       params.push(fecha_desde);
     }
 
     if (fecha_hasta) {
-      sql += " AND t.fecha <= ?";
+      sql += ` AND ${FECHA_TRABAJO} <= ?`;
       params.push(fecha_hasta);
     }
 
@@ -233,7 +236,7 @@ const obtenerTrabajos = async (req, res) => {
       total = Number(totalRows[0].total || 0);
     }
 
-    sql += " ORDER BY t.fecha DESC, t.hora DESC LIMIT ? OFFSET ?";
+    sql += " ORDER BY fecha DESC, t.hora DESC LIMIT ? OFFSET ?";
 
     const [rows] = await pool.query(sql, [...params, limit, offset]);
 
@@ -276,7 +279,7 @@ const obtenerTrabajadoresTrabajos = async (req, res) => {
         t.direccion,
         t.localidad,
         t.medidor,
-        t.fecha,
+        ${FECHA_TRABAJO} AS fecha,
         t.hora,
         t.tipo,
         t.accion,
@@ -309,15 +312,15 @@ const obtenerTrabajadoresTrabajos = async (req, res) => {
       params.push(resultado.toUpperCase());
     }
     if (fecha_desde) {
-      sql += " AND t.fecha >= ?";
+      sql += ` AND ${FECHA_TRABAJO} >= ?`;
       params.push(fecha_desde);
     }
     if (fecha_hasta) {
-      sql += " AND t.fecha <= ?";
+      sql += ` AND ${FECHA_TRABAJO} <= ?`;
       params.push(fecha_hasta);
     }
 
-    sql += ` ORDER BY t.fecha DESC, t.hora DESC LIMIT 200`;
+    sql += ` ORDER BY fecha DESC, t.hora DESC LIMIT 200`;
 
     const [rows] = await pool.query(sql, params);
 
@@ -393,7 +396,7 @@ const exportarTrabajosXlsx = async (req, res) => {
         t.aviso,
         t.cuenta_contrato,
         t.tipo,
-        t.fecha,
+        ${FECHA_TRABAJO} AS fecha,
         t.medidor,
         lo.medidor_detectado,
         lo.indice_consumo,
@@ -422,11 +425,11 @@ const exportarTrabajosXlsx = async (req, res) => {
     const params = [];
 
     if (fechaDesde) {
-      sql += " AND t.fecha >= ?";
+      sql += ` AND ${FECHA_TRABAJO} >= ?`;
       params.push(fechaDesde);
     }
     if (fechaHasta) {
-      sql += " AND t.fecha <= ?";
+      sql += ` AND ${FECHA_TRABAJO} <= ?`;
       params.push(fechaHasta);
     }
     if (tipo) {
@@ -434,7 +437,7 @@ const exportarTrabajosXlsx = async (req, res) => {
       params.push(tipo);
     }
 
-    sql += " ORDER BY t.fecha DESC, t.id DESC";
+    sql += " ORDER BY fecha DESC, t.id DESC";
 
     const [rows] = await pool.query(sql, params);
 

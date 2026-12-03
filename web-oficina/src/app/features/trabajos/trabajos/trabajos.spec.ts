@@ -1,6 +1,6 @@
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
-import { BehaviorSubject, of, Subject } from 'rxjs';
+import { BehaviorSubject, of, Subject, throwError } from 'rxjs';
 import { vi } from 'vitest';
 import { TrabajosComponent } from './trabajos';
 import { TrabajoService } from '../../../core/services/trabajo';
@@ -168,6 +168,19 @@ describe('TrabajosComponent', () => {
       'Aprobado tras revisar foto'
     );
     expect(component.alertaSeleccionada).toBeNull();
+  });
+
+  it('muestra una Evidencia no disponible y conserva la revisión de la Alerta', () => {
+    alertaServiceMock.obtenerFotoEvidencia.mockReturnValue(throwError(() => ({ status: 404 })));
+    component.cambiarVista('ALERTAS');
+    component.abrirPanelAlerta(alertaMedidorMock);
+    fixture.detectChanges();
+    const panel = (fixture.nativeElement as HTMLElement).querySelector('.review-panel');
+    expect(panel?.textContent).toContain('Evidencia no disponible');
+    expect(panel?.textContent).toContain('MED-999');
+    expect(panel?.querySelector('img')).toBeNull();
+    component.cerrarPanelAlerta();
+    expect(component.fotoNoDisponible).toBe(false);
   });
 
   it('exporta novedades .xlsx aplicando filtros de fechas y Tipo de Trabajo', () => {

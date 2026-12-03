@@ -557,3 +557,41 @@ La demo usa un perfil Windows local con API, Angular y MySQL aislados, datos fic
 El ensayo confirmó 2 filas válidas, 1 rechazada, despacho, un único Cierre con Evidencia tras perder la respuesta, revisión y resolución de la Alerta y lectura de ambos reportes. Se corrigieron el acceso directo a rutas locales, las Evidencias bajo directorios ocultos, la espera al detener MySQL, la navegación de OFICINA y el retorno a Login al rechazar un JWT.
 
 Pasaron 21 pruebas de Angular, 36 de backend y 46 unitarias de Android. El AVD de pruebas quedó en estado offline en ADB. El SQL de Room 1→3 y 2→3 pasó en SQLite y la instrumentación quedó compilada para ejecutar en un dispositivo autorizado.
+
+## 3 de diciembre de 2026 · Recuperación del entorno habitual
+
+La Oficina integrada puede consultar Aiven desde el computador local. Este acceso se mantiene en solo lectura en HTTP y en MySQL mientras se prepara la actualización pública. El backend publicado y el APK habitual siguen apuntando a Render. La API publicada responde en salud general y devuelve HTTP 500 en salud de MySQL y en el intento autenticado.
+
+Desde el worktree de integración, inicia cada comando en una terminal distinta. El iniciador usa los valores de conexión del archivo privado del entorno habitual y el certificado CA de Aiven. Genera una firma JWT independiente y temporal para el proceso de consulta local.
+
+```powershell
+node backend/tools/iniciar-consulta-ditecsa.js "C:/Proyectos/sistema-trabajos/backend/.env" "$env:USERPROFILE/Downloads/ca.pem"
+npm.cmd --prefix web-oficina start -- --configuration local --host 127.0.0.1 --port 4200
+```
+
+Abre `http://127.0.0.1:4200/login`. `/api/health` devuelve `modo: solo_lectura` y `/api/health/db` permite comprobar la conexión real. El proxy local comunica con `127.0.0.1:3000`. Los builds habituales de Angular y Android conservan la URL HTTPS de Render.
+
+Para alternar a Capstone, detén los procesos locales del entorno habitual desde sus terminales y libera el puerto 4200. Capstone usa su propia instancia MySQL, cuentas y Evidencias, y se inicia manualmente.
+
+```powershell
+powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\scripts\demo\demo.ps1 -Accion Iniciar -Perfil presentacion
+powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\scripts\demo\demo.ps1 -Accion Detener -Perfil presentacion
+```
+
+### Base habitual
+
+MySQL Aiven 8.4.11, esquema `defaultdb`, TLS 1.3 verificando identidad con la CA del proyecto. Se hizo un volcado consistente privado de 12 tablas y se restauró en una instancia independiente. Se ensayaron las migraciones dos veces en la copia. En la base real sólo se aplicaron 002 y 003. Los conteos, hashes de cuentas, roles, líderes y cuatro referencias fotográficas coincidieron antes y después.
+
+- 002 agregó `usuarios.version_sesion` y `lecturas_ocr.usuario_id`. La titularidad de las lecturas heredadas permanece sin asignar.
+- 003 agregó `accion`, `alerta_id`, `valor_anterior` y `observacion` al Historial de Cambios. Las entradas históricas mantienen `valor_previo` y `fecha`.
+- 001 queda pendiente. El esquema aún usa `cuadrillas.lider_id`. Cinco de las seis asignaciones heredadas no cumplen la regla integrada de Trabajador activo en la Cuadrilla. La vista de consulta muestra las referencias existentes mientras se concilian los casos.
+- Hay tres cuentas activas con rol `TECNICO`, ausente de la matriz de la rama. Cualquier equivalencia requiere aprobación antes de cambiar el rol o dar acceso.
+- Los números de serie de Excel se convierten al consultar, ordenar, filtrar y exportar fechas. El valor original permanece en MySQL.
+
+Los cuatro archivos de Evidencia referenciados en Aiven no aparecieron en las ubicaciones locales revisadas y la API publicada no permitió un login para probar su descarga autenticada. Las referencias permanecen intactas. Cuando esa ruta no entrega una foto por `404`, Angular muestra que la Evidencia no está disponible y mantiene visibles los datos de la Alerta.
+
+### Almacenamiento futuro de Evidencias
+
+R2 es un candidato para guardar las nuevas fotografías en un bucket privado usando su API compatible con S3. Mantén las claves de objeto `YYYYMM/trabajo-ID-UUID.jpg`, `foto_url` y el endpoint actual. El backend comprobaría JWT y alcance sobre el Trabajo antes de leer y transmitir el JPEG. Un objeto inexistente conserva el `404` y un fallo temporal debe producir un error recuperable. El recibo del Cierre puede emitirse después de persistir el objeto y confirmar MySQL. Prueba la limpieza de objetos huérfanos y la repetición del mismo evento en un entorno aislado.
+
+Para la prueba local, usa el endpoint S3 de Wrangler y compara las operaciones de escritura, lectura y borrado con el contrato vigente. Para un despliegue futuro usa un token limitado al bucket, una política de retención aprobada y un plan de recuperación independiente del SQL. El tramo gratuito tiene límites y requiere habilitar R2 en la cuenta. [Documentación S3 de R2](https://developers.cloudflare.com/r2/get-started/s3/) · [Desarrollo local de R2](https://developers.cloudflare.com/r2/local-development/) · [Precios de R2](https://developers.cloudflare.com/r2/pricing/)

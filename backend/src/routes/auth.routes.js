@@ -3,6 +3,7 @@ const express = require("express");
 const bcrypt = require("bcryptjs");
 const jwt = require("jsonwebtoken");
 const pool = require("../config/database");
+const { columnaVersionSesion } = require("../services/esquema-consulta.service");
 const { roles } = require("../middleware/permisos");
 const { limitarFrecuencia } = require("../middleware/frecuencia");
 
@@ -36,7 +37,7 @@ router.post("/login", limiteIp, validarLogin, limiteCuenta, async (req, res) => 
                 u.password_hash,
                 u.rol,
                 u.activo,
-                u.version_sesion,
+                ${await columnaVersionSesion()},
                 t.activo AS trabajador_activo,
                 t.nombre AS nombre_trabajador,
                 CASE WHEN c.activa THEN c.id ELSE NULL END AS cuadrilla_id,

@@ -172,6 +172,7 @@ export class TrabajosComponent implements OnInit, OnDestroy {
   resolviendoAlerta = false;
   fotoObjectUrl: string | null = null;
   cargandoFoto = false;
+  fotoNoDisponible = false;
   fotoAmpliada = false;
 
   constructor(
@@ -355,9 +356,10 @@ export class TrabajosComponent implements OnInit, OnDestroy {
           this.cargandoFoto = false;
           this.fotoObjectUrl = URL.createObjectURL(blob);
         },
-        error: () => {
+        error: error => {
           this.cargandoFoto = false;
           this.fotoObjectUrl = null;
+          this.fotoNoDisponible = error.status === 404;
         }
       });
     }
@@ -409,6 +411,7 @@ export class TrabajosComponent implements OnInit, OnDestroy {
   private liberarFotoUrl(): void {
     this.consultaFoto?.unsubscribe();
     this.cargandoFoto = false;
+    this.fotoNoDisponible = false;
     if (this.fotoObjectUrl) {
       URL.revokeObjectURL(this.fotoObjectUrl);
       this.fotoObjectUrl = null;

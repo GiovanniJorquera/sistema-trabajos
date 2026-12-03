@@ -437,7 +437,7 @@ describe("POST /api/trabajos/:id/cierre y GET /api/evidencias", () => {
         assert.equal(body.success, true);
         assert.equal(body.data.length, 3);
 
-        const consultaPrincipal = sqlCapturadas.find((q) => q.sql.includes("ORDER BY t.fecha DESC"));
+        const consultaPrincipal = sqlCapturadas.find((q) => q.sql.includes("ORDER BY fecha DESC"));
         assert.ok(consultaPrincipal);
         assert.match(consultaPrincipal.sql, /t\.trabajador_id\s*=\s*\?\s*OR\s*t\.cuadrilla_id\s*=\s*\?/i);
         assert.deepEqual(consultaPrincipal.params.slice(0, 2), [7, 3]);
@@ -473,7 +473,7 @@ describe("POST /api/trabajos/:id/cierre y GET /api/evidencias", () => {
         assert.equal(resOk.status, 200);
         assert.equal(bodyOk.success, true);
 
-        const consultaPrincipal = sqlCapturadas.find((q) => q.sql.includes("ORDER BY t.fecha DESC"));
+        const consultaPrincipal = sqlCapturadas.find((q) => q.sql.includes("ORDER BY fecha DESC"));
         assert.ok(consultaPrincipal);
         assert.match(consultaPrincipal.sql, /AND t\.tipo = \?/);
         assert.ok(consultaPrincipal.params.includes("CORTE"));

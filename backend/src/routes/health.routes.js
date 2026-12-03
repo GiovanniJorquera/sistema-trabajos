@@ -7,7 +7,8 @@ const router = express.Router();
 router.get("/", (req, res) => {
     res.json({
         success: true,
-        message: "API funcionando correctamente"
+        message: "API funcionando correctamente",
+        ...(process.env.DB_READ_ONLY === "true" && { modo: "solo_lectura" })
     });
 });
 

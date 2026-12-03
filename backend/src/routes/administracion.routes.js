@@ -1,6 +1,7 @@
 const express = require("express");
 const bcrypt = require("bcryptjs");
 const pool = require("../config/database");
+const { origenLiderCuadrilla } = require("../services/esquema-consulta.service");
 const admin = require("../middleware/admin.middleware");
 const { roles } = require("../middleware/permisos");
 const { crearUsuario } = require("../services/usuarios.service");
@@ -102,10 +103,11 @@ router.patch("/usuarios/:id/estado", admin, proteger(async (req, res) => {
 }));
 
 router.get("/administracion/cuadrillas", admin, proteger(async (_req, res) => {
+    const lider = await origenLiderCuadrilla();
     const [data] = await pool.query(`
-        SELECT c.id, c.nombre, c.activa, l.trabajador_id AS lider_id, t.nombre AS lider_nombre
-        FROM cuadrillas c LEFT JOIN cuadrilla_lideres l ON l.cuadrilla_id = c.id
-        LEFT JOIN trabajadores t ON t.id = l.trabajador_id ORDER BY c.nombre
+        SELECT c.id, c.nombre, c.activa, ${lider.id} AS lider_id, t.nombre AS lider_nombre
+        FROM cuadrillas c ${lider.join}
+        LEFT JOIN trabajadores t ON t.id = ${lider.id} ORDER BY c.nombre
     `);
     res.json({ success: true, data });
 }));

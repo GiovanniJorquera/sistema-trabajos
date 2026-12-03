@@ -167,7 +167,7 @@
 					<img [src]="fotoObjectUrl" [class.expanded]="fotoAmpliada" alt="Foto de evidencia en terreno">
 				</button>
 				<p *ngIf="fotoObjectUrl" class="photo-hint">Selecciona la imagen para {{ fotoAmpliada ? 'reducir' : 'ampliar' }}</p>
-				<p *ngIf="!cargandoFoto && !fotoObjectUrl" class="text-muted">{{ alertaSeleccionada.foto_url ? 'No se pudo abrir la fotografía de Evidencia.' : 'Sin fotografía asociada.' }}</p>
+				<p *ngIf="!cargandoFoto && !fotoObjectUrl" class="text-muted">{{ alertaSeleccionada.foto_url ? (fotoNoDisponible ? 'Evidencia no disponible. La referencia del Cierre se conserva.' : 'No se pudo cargar la fotografía. Intenta nuevamente.') : 'Sin fotografía asociada.' }}</p>
 			</div>
 
 			<div class="comparison-box">
