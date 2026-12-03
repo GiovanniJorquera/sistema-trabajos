@@ -3,6 +3,13 @@ node_modules/
 .angular/
 .gradle/
 build/
+graphify-out/
+learning-records/
+lessons/
+reference/
+.scratch/
+.archify/
+assets/
 
 # Configuración y secretos
 .env
@@ -15,6 +22,7 @@ build/
 Thumbs.db
 
 # Archivos privados y datos de trabajo
+sistema-trabajos.code-workspace
 uploads/
 .demo-capstone/
 *.xlsx

@@ -32,64 +32,106 @@ function parsearFechaMysql(valor) {
 }
 
 /**
- * Cierre atómico en terreno desde Android (POST /api/trabajos/:id/cierre).
+ * Normaliza un campo de texto opcional, retornando el fallback si viene vacío o indefinido.
  */
-async function cerrarTrabajoTerreno(req, res) {
+function normalizarTextoOpcional(valor, fallback = null) {
+    if (valor === undefined || valor === "") {
+        return fallback;
+    }
+    return String(valor).trim();
+}
+
+function esCoordenadaValida(raw, num, maxAbs) {
+    const presente = (typeof raw === "number" || typeof raw === "string") && String(raw).trim() !== "";
+    return presente && Number.isFinite(num) && Math.abs(num) <= maxAbs;
+}
+
+/**
+ * Valida y normaliza los parámetros de entrada del cierre en terreno.
+ */
+function validarSolicitudCierre(req) {
     const trabajoId = Number(req.params.id);
     if (!Number.isInteger(trabajoId) || trabajoId <= 0) {
-        return res.status(400).json({ success: false, message: "ID de trabajo no válido" });
+        return { error: { status: 400, message: "ID de trabajo no válido" } };
     }
 
     const payload = parsearPayloadCierre(req.body);
     const clientEventId = String(payload.client_event_id || "").trim();
     const gpsLat = Number(payload.gps_lat);
-    const coordenada = valor => (typeof valor === "number" || typeof valor === "string") && String(valor).trim() !== "";
     const gpsLng = Number(payload.gps_lng);
 
     if (!req.file || !req.file.buffer || req.file.buffer.length === 0) {
-        return res.status(400).json({
-            success: false,
-            message: "La fotografía de evidencia es obligatoria"
-        });
+        return { error: { status: 400, message: "La fotografía de evidencia es obligatoria" } };
     }
 
-    if (
-        !coordenada(payload.gps_lat) || !coordenada(payload.gps_lng) ||
-        !Number.isFinite(gpsLat) || !Number.isFinite(gpsLng) ||
-        Math.abs(gpsLat) > 90 || Math.abs(gpsLng) > 180
-    ) {
-        return res.status(400).json({
-            success: false,
-            message: "Las coordenadas GPS (gps_lat, gps_lng) son obligatorias"
-        });
+    if (!esCoordenadaValida(payload.gps_lat, gpsLat, 90) || !esCoordenadaValida(payload.gps_lng, gpsLng, 180)) {
+        return { error: { status: 400, message: "Las coordenadas GPS (gps_lat, gps_lng) son obligatorias" } };
     }
 
     if (req.file.buffer[0] !== 0xff || req.file.buffer[1] !== 0xd8 || req.file.buffer[2] !== 0xff) {
-        return res.status(400).json({ success: false, message: "La Evidencia debe ser una imagen JPEG" });
+        return { error: { status: 400, message: "La Evidencia debe ser una imagen JPEG" } };
     }
 
     if (!clientEventId || clientEventId.length > 64) {
-        return res.status(400).json({
-            success: false,
-            message: "El identificador client_event_id debe tener entre 1 y 64 caracteres"
-        });
+        return { error: { status: 400, message: "El identificador client_event_id debe tener entre 1 y 64 caracteres" } };
     }
 
     const fechaParsed = parsearFechaMysql(payload.cerrado_en);
     if (!fechaParsed) {
-        return res.status(400).json({
-            success: false,
-            message: "La fecha cerrado_en no es válida"
-        });
+        return { error: { status: 400, message: "La fecha cerrado_en no es válida" } };
     }
 
     const resultado = payload.resultado ? String(payload.resultado).trim().toUpperCase() : "COMPLETADO";
     if (!RESULTADOS_VALIDOS.has(resultado)) {
-        return res.status(400).json({
+        return { error: { status: 400, message: "El resultado no es válido" } };
+    }
+
+    return {
+        data: { trabajoId, payload, clientEventId, gpsLat, gpsLng, fechaParsed, resultado }
+    };
+}
+
+/**
+ * Registra una alerta de discrepancia si el medidor detectado difiere del registrado o es nuevo.
+ */
+async function registrarAlertaDiscrepancia(connection, { trabajoId, lecturaOcrId, medidorActual, medidorDetectado }) {
+    if (!medidorDetectado) {
+        return null;
+    }
+
+    let tipoAlerta = null;
+    let valorExcel = null;
+    if (!medidorActual) {
+        tipoAlerta = "MEDIDOR_NUEVO";
+    } else if (medidorDetectado.toUpperCase() !== medidorActual.toUpperCase()) {
+        tipoAlerta = "MEDIDOR_DISCREPANTE";
+        valorExcel = medidorActual;
+    } else {
+        return null;
+    }
+
+    await connection.execute(
+        `INSERT INTO alertas_discrepancia
+            (trabajo_id, lectura_ocr_id, tipo_alerta, estado, valor_excel, valor_terreno)
+         VALUES (?, ?, '${tipoAlerta}', 'PENDIENTE', ?, ?)`,
+        [trabajoId, lecturaOcrId, valorExcel, medidorDetectado]
+    );
+    return tipoAlerta;
+}
+
+/**
+ * Cierre atómico en terreno desde Android (POST /api/trabajos/:id/cierre).
+ */
+async function cerrarTrabajoTerreno(req, res) {
+    const validacion = validarSolicitudCierre(req);
+    if (validacion.error) {
+        return res.status(validacion.error.status).json({
             success: false,
-            message: "El resultado no es válido"
+            message: validacion.error.message
         });
     }
+
+    const { trabajoId, payload, clientEventId, gpsLat, gpsLng, fechaParsed, resultado } = validacion.data;
 
     let connection;
     let fotoUrl;
@@ -149,24 +191,12 @@ async function cerrarTrabajoTerreno(req, res) {
         });
 
         const trabajadorEjecutorId = req.usuario.trabajador_id ?? trabajo.trabajador_id ?? null;
-        const indiceConsumo = payload.indice_consumo !== undefined && payload.indice_consumo !== ""
-            ? String(payload.indice_consumo).trim()
-            : null;
-        const indiceOcrSugerido = payload.indice_ocr_sugerido !== undefined && payload.indice_ocr_sugerido !== ""
-            ? String(payload.indice_ocr_sugerido).trim()
-            : null;
-        const medidorDetectado = payload.medidor_detectado !== undefined && payload.medidor_detectado !== ""
-            ? String(payload.medidor_detectado).trim()
-            : null;
-        const numeroSello = payload.numero_sello !== undefined && payload.numero_sello !== ""
-            ? String(payload.numero_sello).trim()
-            : null;
-        const accion = payload.accion !== undefined && payload.accion !== ""
-            ? String(payload.accion).trim()
-            : trabajo.accion;
-        const observacion = payload.observacion !== undefined && payload.observacion !== ""
-            ? String(payload.observacion).trim()
-            : trabajo.observacion;
+        const indiceConsumo = normalizarTextoOpcional(payload.indice_consumo);
+        const indiceOcrSugerido = normalizarTextoOpcional(payload.indice_ocr_sugerido);
+        const medidorDetectado = normalizarTextoOpcional(payload.medidor_detectado);
+        const numeroSello = normalizarTextoOpcional(payload.numero_sello);
+        const accion = normalizarTextoOpcional(payload.accion, trabajo.accion);
+        const observacion = normalizarTextoOpcional(payload.observacion, trabajo.observacion);
 
         const [insertLectura] = await connection.execute(
             `INSERT INTO lecturas_ocr
@@ -211,27 +241,12 @@ async function cerrarTrabajoTerreno(req, res) {
             ]
         );
 
-        const medidorActual = String(trabajo.medidor || "").trim();
-        let alertaCreada = null;
-        if (medidorDetectado) {
-            if (!medidorActual) {
-                alertaCreada = "MEDIDOR_NUEVO";
-                await connection.execute(
-                    `INSERT INTO alertas_discrepancia
-                        (trabajo_id, lectura_ocr_id, tipo_alerta, estado, valor_excel, valor_terreno)
-                     VALUES (?, ?, 'MEDIDOR_NUEVO', 'PENDIENTE', ?, ?)`,
-                    [trabajoId, lecturaOcrId, null, medidorDetectado]
-                );
-            } else if (medidorDetectado.toUpperCase() !== medidorActual.toUpperCase()) {
-                alertaCreada = "MEDIDOR_DISCREPANTE";
-                await connection.execute(
-                    `INSERT INTO alertas_discrepancia
-                        (trabajo_id, lectura_ocr_id, tipo_alerta, estado, valor_excel, valor_terreno)
-                     VALUES (?, ?, 'MEDIDOR_DISCREPANTE', 'PENDIENTE', ?, ?)`,
-                    [trabajoId, lecturaOcrId, medidorActual, medidorDetectado]
-                );
-            }
-        }
+        const alertaCreada = await registrarAlertaDiscrepancia(connection, {
+            trabajoId,
+            lecturaOcrId,
+            medidorActual: String(trabajo.medidor || "").trim(),
+            medidorDetectado
+        });
 
         confirmacionIniciada = true;
         await connection.commit();
