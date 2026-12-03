@@ -107,23 +107,24 @@ class AndroidPhotoCompressor(private val context: Context) : PhotoCompressor {
         maxDimensionPx: Int,
         quality: Int
     ): String = withContext(Dispatchers.IO) {
-        val sourceFile = File(sourcePath)
         val prepared = ImageDecodeHelper.decodeSampledRotatedBitmap(sourcePath, maxDimensionPx)
-            ?: throw IllegalStateException("No se pudo decodificar la fotografía en $sourcePath")
+            ?: throw IllegalStateException("No se pudo decodificar la fotografía")
 
         val outDir = File(context.filesDir, "cierres_pendientes").apply { mkdirs() }
         val outFile = File(outDir, "cierre_${UUID.randomUUID()}.jpg")
 
         try {
             FileOutputStream(outFile).use { fos ->
-                prepared.compress(Bitmap.CompressFormat.JPEG, quality, fos)
+                check(prepared.compress(Bitmap.CompressFormat.JPEG, quality, fos)) {
+                    "No se pudo guardar la evidencia"
+                }
+                fos.fd.sync()
             }
+        } catch (e: Exception) {
+            outFile.delete() // Sólo se retira el archivo incompleto recién creado.
+            throw e
         } finally {
             prepared.recycle()
-        }
-
-        if (sourceFile.absolutePath.startsWith(context.cacheDir.absolutePath)) {
-            sourceFile.delete()
         }
 
         outFile.absolutePath

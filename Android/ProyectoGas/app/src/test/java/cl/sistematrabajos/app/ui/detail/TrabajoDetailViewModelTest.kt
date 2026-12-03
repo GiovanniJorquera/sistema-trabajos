@@ -5,6 +5,8 @@ import cl.sistematrabajos.app.data.local.CierrePendienteEntity
 import cl.sistematrabajos.app.data.local.CierreQueueStore
 import cl.sistematrabajos.app.data.repository.TrabajosRepository
 import cl.sistematrabajos.app.location.GpsCoordinates
+import cl.sistematrabajos.app.location.GpsFailure
+import cl.sistematrabajos.app.location.LocationCapture
 import cl.sistematrabajos.app.location.LocationProvider
 import cl.sistematrabajos.app.media.PhotoCompressor
 import cl.sistematrabajos.app.model.CierreResponse
@@ -124,7 +126,8 @@ class TrabajoDetailViewModelTest {
             trabajosRepository = TrabajosRepository(FakeApiService(trabajo)),
             trabajoId = trabajo.id,
             locationProvider = object : LocationProvider {
-                override suspend fun getCurrentLocation(): GpsCoordinates? = gps
+                override suspend fun capture(): LocationCapture = gps?.let { LocationCapture.Fix(it) }
+                    ?: LocationCapture.Unavailable(GpsFailure.NO_RECENT_FIX)
             },
             photoCompressor = object : PhotoCompressor {
                 override suspend fun compressToJpeg(sourcePath: String, maxDimensionPx: Int, quality: Int) = compressedPath

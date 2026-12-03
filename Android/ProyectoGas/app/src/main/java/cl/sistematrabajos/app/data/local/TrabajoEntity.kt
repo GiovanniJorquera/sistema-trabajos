@@ -1,12 +1,11 @@
 package cl.sistematrabajos.app.data.local
 
 import androidx.room.Entity
-import androidx.room.PrimaryKey
 import cl.sistematrabajos.app.model.Trabajo
 
-@Entity(tableName = "trabajos_cache")
+@Entity(tableName = "trabajos_por_usuario", primaryKeys = ["owner", "id"])
 data class TrabajoEntity(
-    @PrimaryKey
+    val owner: String,
     val id: Int,
     val cuentaContrato: String,
     val aviso: String,
@@ -49,7 +48,8 @@ data class TrabajoEntity(
     )
 }
 
-fun Trabajo.toEntity(nowEpochMs: Long = System.currentTimeMillis()): TrabajoEntity = TrabajoEntity(
+fun Trabajo.toEntity(owner: String, nowEpochMs: Long = System.currentTimeMillis()): TrabajoEntity = TrabajoEntity(
+    owner = owner,
     id = id,
     cuentaContrato = cuentaContrato,
     aviso = aviso,

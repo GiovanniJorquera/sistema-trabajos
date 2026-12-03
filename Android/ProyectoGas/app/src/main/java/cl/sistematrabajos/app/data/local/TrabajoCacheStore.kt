@@ -11,29 +11,29 @@ interface TrabajoCacheStore {
     suspend fun updateClosureStatus(id: Int, accion: String, resultado: String) = Unit
 }
 
-class RoomTrabajoCacheStore(private val dao: TrabajoDao) : TrabajoCacheStore {
+class RoomTrabajoCacheStore(private val dao: TrabajoDao, private val owner: String) : TrabajoCacheStore {
 
     override suspend fun replaceAll(trabajos: List<Trabajo>) {
-        dao.replaceAll(trabajos.map { it.toEntity() })
+        dao.replaceAll(owner, trabajos.map { it.toEntity(owner) })
     }
 
     override suspend fun upsertAll(trabajos: List<Trabajo>) {
         if (trabajos.isNotEmpty()) {
-            dao.upsertAll(trabajos.map { it.toEntity() })
+            dao.upsertAll(trabajos.map { it.toEntity(owner) })
         }
     }
 
     override suspend fun getTrabajos(tipo: String?, vista: String?): List<Trabajo> {
-        val all = dao.getAll().map { it.toModel() }
+        val all = dao.getAll(owner).map { it.toModel() }
         return filterTrabajos(all, tipo, vista)
     }
 
-    override suspend fun getById(id: Int): Trabajo? = dao.getById(id)?.toModel()
+    override suspend fun getById(id: Int): Trabajo? = dao.getById(owner, id)?.toModel()
 
-    override suspend fun hasCache(): Boolean = dao.count() > 0
+    override suspend fun hasCache(): Boolean = dao.count(owner) > 0
 
     override suspend fun updateClosureStatus(id: Int, accion: String, resultado: String) {
-        dao.updateClosureStatus(id = id, accion = accion, resultado = resultado)
+        dao.updateClosureStatus(owner = owner, id = id, accion = accion, resultado = resultado)
     }
 
     companion object {

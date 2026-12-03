@@ -365,7 +365,7 @@ fun TrabajoDetailScreen(
                             text = {
                                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                                     Text(
-                                        text = "El Aviso #${t.aviso} fue cerrado correctamente."
+                                        text = "El cierre del Aviso #${t.aviso} quedó guardado en el dispositivo."
                                     )
                                     Surface(
                                         color = if (esCompletado) Color(0xFFDCFCE7) else MaterialTheme.colorScheme.errorContainer,
@@ -389,6 +389,14 @@ fun TrabajoDetailScreen(
                                                     style = MaterialTheme.typography.bodySmall
                                                 )
                                             }
+                                            val origenGps = if (cierre.gpsStored) "Ubicación almacenada" else "Ubicación reciente"
+                                            val precisionGps = cierre.gpsAccuracyMeters?.let { "~" + "%.0f".format(it) + " m" }
+                                                ?: "precisión no disponible"
+                                            Text(
+                                                text = "$origenGps (${cierre.gpsAgeMs / 1000} s, $precisionGps)",
+                                                style = MaterialTheme.typography.bodySmall,
+                                                color = if (esCompletado) Color(0xFF166534) else MaterialTheme.colorScheme.onErrorContainer
+                                            )
                                             Text(
                                                 text = "GPS: ${"%.5f".format(cierre.gpsLat)}, ${"%.5f".format(cierre.gpsLng)}",
                                                 color = if (esCompletado) Color(0xFF166534) else MaterialTheme.colorScheme.onErrorContainer,

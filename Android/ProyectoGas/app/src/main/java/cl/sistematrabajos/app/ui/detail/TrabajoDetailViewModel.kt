@@ -7,6 +7,9 @@ import cl.sistematrabajos.app.data.local.CierreQueueStore
 import cl.sistematrabajos.app.data.local.EmptyCierreQueueStore
 import cl.sistematrabajos.app.data.repository.TrabajosRepository
 import cl.sistematrabajos.app.location.LocationProvider
+import cl.sistematrabajos.app.location.LocationCapture
+import cl.sistematrabajos.app.location.GpsFailure
+import kotlinx.coroutines.CancellationException
 import cl.sistematrabajos.app.media.PhotoCompressor
 import cl.sistematrabajos.app.model.Trabajo
 import cl.sistematrabajos.app.network.NetworkResult
@@ -74,6 +77,9 @@ data class CierreBorrador(
     val cerradoEn: String,
     val gpsLat: Double,
     val gpsLng: Double,
+    val gpsAgeMs: Long,
+    val gpsAccuracyMeters: Float?,
+    val gpsStored: Boolean,
     val fotoPath: String,
     val indiceConsumo: String?,
     val indiceOcrSugerido: String?,
@@ -284,16 +290,17 @@ class TrabajoDetailViewModel(
         viewModelScope.launch {
             _isSubmitting.value = true
             try {
-                val gps = locationProvider.getCurrentLocation()
-                if (gps == null) {
-                    _formState.update {
-                        it.copy(
-                            validationErrors = listOf(
-                                "No se pudo obtener la ubicación GPS. Activa la ubicación e intenta nuevamente."
-                            )
-                        )
+                val gps = when (val capture = locationProvider.capture()) {
+                    is LocationCapture.Fix -> capture.coordinates
+                    is LocationCapture.Unavailable -> {
+                        val message = when (capture.reason) {
+                            GpsFailure.PERMISSION -> "Concede permiso de ubicación para registrar el Cierre."
+                            GpsFailure.DISABLED -> "Activa la ubicación del dispositivo e intenta nuevamente."
+                            GpsFailure.NO_RECENT_FIX -> "No se pudo obtener la ubicación GPS reciente. Busca señal e intenta nuevamente."
+                        }
+                        _formState.update { it.copy(validationErrors = listOf(message)) }
+                        return@launch
                     }
-                    return@launch
                 }
 
                 val compressedPath = photoCompressor.compressToJpeg(rawPhotoPath)
@@ -330,6 +337,9 @@ class TrabajoDetailViewModel(
                     cerradoEn = cerradoEn,
                     gpsLat = gps.lat,
                     gpsLng = gps.lng,
+                    gpsAgeMs = gps.ageMs,
+                    gpsAccuracyMeters = gps.accuracyMeters,
+                    gpsStored = gps.stored,
                     fotoPath = compressedPath,
                     indiceConsumo = entity.indiceConsumo,
                     indiceOcrSugerido = entity.indiceOcrSugerido,
@@ -340,6 +350,8 @@ class TrabajoDetailViewModel(
                     resultado = entity.resultado,
                     numeroSello = entity.numeroSello
                 )
+            } catch (e: CancellationException) {
+                throw e
             } catch (e: Exception) {
                 _formState.update {
                     it.copy(

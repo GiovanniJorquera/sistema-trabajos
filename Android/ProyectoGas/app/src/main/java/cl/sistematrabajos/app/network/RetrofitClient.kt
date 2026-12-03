@@ -1,9 +1,9 @@
 package cl.sistematrabajos.app.network
 
-import android.os.Handler
-import android.os.Looper
 import cl.sistematrabajos.app.BuildConfig
+import cl.sistematrabajos.app.data.local.LocalSession
 import cl.sistematrabajos.app.data.local.TokenManager
+import java.io.IOException
 import kotlinx.coroutines.runBlocking
 import okhttp3.Interceptor
 import okhttp3.OkHttpClient
@@ -16,28 +16,18 @@ object RetrofitClient {
 
     private const val BASE_URL = "https://api-sistema-trabajos.onrender.com/"
 
-    fun create(tokenManager: TokenManager, onUnauthorized: () -> Unit): ApiService {
-        val mainHandler = Handler(Looper.getMainLooper())
-
+    fun create(tokenManager: TokenManager, session: LocalSession? = null): ApiService {
         val authInterceptor = Interceptor { chain ->
             val request = chain.request()
-            val token = tokenManager.getCachedTokenSync()
-            val requestBuilder = request.newBuilder()
-
-            if (!token.isNullOrEmpty()) {
-                requestBuilder.addHeader("Authorization", "Bearer $token")
+            if (session == null) return@Interceptor chain.proceed(request)
+            if (!runBlocking { tokenManager.isCurrent(session) }) {
+                throw IOException("La sesión cambió antes de enviar la solicitud")
             }
-
-            val response = chain.proceed(requestBuilder.build())
-
-            // Si el servidor responde 401 Unauthorized (excluyendo login), cerramos sesión una sola vez para ese token
-            if (response.code == 401 && !request.url.encodedPath.contains("api/auth/login")) {
-                if (tokenManager.consumeTokenOnUnauthorized(token)) {
-                    runBlocking { tokenManager.clearSession() }
-                    mainHandler.post { onUnauthorized() }
-                }
-            }
-
+            val authorized = request.newBuilder()
+                .header("Authorization", "Bearer ${session.token}")
+                .build()
+            val response = chain.proceed(authorized)
+            if (response.code == 401) runBlocking { tokenManager.clearSession(session) }
             response
         }
 

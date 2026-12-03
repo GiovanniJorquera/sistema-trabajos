@@ -45,7 +45,9 @@ class LoginViewModelTest {
             usuarioNombre: String,
             cuadrillaNombre: String,
             trabajadorId: Int?,
-            cuadrillaId: Int?
+            cuadrillaId: Int?,
+            owner: String,
+            rol: String
         ) {
             this.token.value = token
         }

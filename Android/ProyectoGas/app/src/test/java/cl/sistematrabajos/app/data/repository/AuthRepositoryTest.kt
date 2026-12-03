@@ -44,7 +44,9 @@ class AuthRepositoryTest {
             usuarioNombre: String,
             cuadrillaNombre: String,
             trabajadorId: Int?,
-            cuadrillaId: Int?
+            cuadrillaId: Int?,
+            owner: String,
+            rol: String
         ) {
             _token.value = token
             _usuario.value = usuarioNombre

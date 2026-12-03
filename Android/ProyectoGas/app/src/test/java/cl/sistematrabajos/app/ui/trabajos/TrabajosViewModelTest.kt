@@ -52,7 +52,9 @@ class TrabajosViewModelTest {
             usuarioNombre: String,
             cuadrillaNombre: String,
             trabajadorId: Int?,
-            cuadrillaId: Int?
+            cuadrillaId: Int?,
+            owner: String,
+            rol: String
         ) {
             _token.value = token
             _usuarioNombre.value = usuarioNombre

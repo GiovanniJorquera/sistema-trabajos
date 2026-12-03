@@ -5,10 +5,12 @@ import cl.sistematrabajos.app.data.local.TrabajoCacheStore
 import cl.sistematrabajos.app.model.Trabajo
 import cl.sistematrabajos.app.network.ApiService
 import cl.sistematrabajos.app.network.NetworkResult
+import kotlinx.coroutines.CancellationException
 
 class TrabajosRepository(
     private val apiService: ApiService,
-    private val cacheStore: TrabajoCacheStore = EmptyTrabajoCacheStore
+    private val cacheStore: TrabajoCacheStore = EmptyTrabajoCacheStore,
+    private val isCurrentSession: suspend () -> Boolean = { true }
 ) {
 
     private val cacheLock = Any()
@@ -19,8 +21,10 @@ class TrabajosRepository(
         vista: String? = null,
         limit: Int? = null
     ): NetworkResult<List<Trabajo>> {
+        if (!isCurrentSession()) return NetworkResult.Unauthorized
         return try {
             val response = apiService.getTrabajos(tipo = tipo, vista = vista, limit = limit)
+            if (!isCurrentSession()) return NetworkResult.Unauthorized
             if (response.isSuccessful) {
                 val body = response.body()
                 if (body != null && body.success) {
@@ -45,7 +49,10 @@ class TrabajosRepository(
                     else -> NetworkResult.Error("Error del servidor (${response.code()})", response.code())
                 }
             }
+        } catch (e: CancellationException) {
+            throw e
         } catch (_: Exception) {
+            if (!isCurrentSession()) return NetworkResult.Unauthorized
             if (cacheStore.hasCache()) {
                 val offlineData = cacheStore.getTrabajos(tipo = tipo, vista = vista)
                 synchronized(cacheLock) {
@@ -59,6 +66,7 @@ class TrabajosRepository(
     }
 
     suspend fun getTrabajoById(trabajoId: Int): NetworkResult<Trabajo> {
+        if (!isCurrentSession()) return NetworkResult.Unauthorized
         synchronized(cacheLock) {
             cachedTrabajos[trabajoId]?.let { return NetworkResult.Success(it) }
         }
